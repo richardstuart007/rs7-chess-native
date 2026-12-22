@@ -1,0 +1,16 @@
+{
+  "cli": { "version": ">= 25.3.0", "appVersionSource": "remote" },
+  "build": {
+    "preview": {
+      "autoIncrement": true,
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
+    },
+    "test": {
+      "autoIncrement": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_DISTRIBUTION": "test" },
+      "android": { "buildType": "apk" }
+    }
+  }
+}

@@ -1,0 +1,131 @@
+//==============================================================================================
+//  1) DESCRIPTION
+//    EnginePanel — one engine's section of the test screen, the same for both routes: title,
+//    Start / Stop, a spinner while searching (if it freezes, the screen is frozen), and the
+//    readout (status, depth, score, best move, speed, engine time, wall time) or the error.
+//
+//    Parameters:
+//      title         — e.g. '(a) Native Stockfish'
+//      openEngine    — starts the engine (first Start only; the result is kept) and returns its
+//                      EngineLink plus route-specific setup commands; onStatus reports progress
+//      extraCommands — further setup commands for this search (e.g. Threads)
+//      fen           — the position to search
+//      depth         — the depth to search to
+//      disabled      — optional; Start is greyed out (e.g. the engine is not available yet)
+//
+//  2) NOTES
+//    Errors are shown in the panel and logged with console.error ('Consequence: ' + message).
+//
+//  3) CHANGE HISTORY
+//    2026-12-23 — new: engine test
+//==============================================================================================
+
+import { useRef, useState } from 'react'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+
+import TestButton from '@/components/TestButton'
+import type { EngineLink, SearchReadout } from '@/types'
+import { emptyReadout, runSearch, stopSearch } from '@/uciSearch'
+
+type OpenedEngine = { link: EngineLink; setupCommands: string[] }
+
+export default function EnginePanel({
+  title,
+  openEngine,
+  extraCommands,
+  fen,
+  depth,
+  disabled = false
+}: {
+  title: string
+  openEngine: (onStatus: (text: string) => void) => Promise<OpenedEngine>
+  extraCommands: string[]
+  fen: string
+  depth: number
+  disabled?: boolean
+}) {
+  const [readout, setReadout] = useState<SearchReadout>(emptyReadout('Not started'))
+  const [isRunning, setIsRunning] = useState(false)
+  const [errorText, setErrorText] = useState<string | null>(null)
+  const openedRef = useRef<OpenedEngine | null>(null)
+
+  //------------------------------------------------------------------------------------------
+  //  handleStart — opens the engine if needed, then runs one search, showing progress
+  //------------------------------------------------------------------------------------------
+  async function handleStart(): Promise<void> {
+    setIsRunning(true)
+    setErrorText(null)
+    try {
+      if (openedRef.current === null) {
+        openedRef.current = await openEngine(text => setReadout(emptyReadout(text)))
+      }
+      const opened = openedRef.current
+      const setupCommands = [...opened.setupCommands, ...extraCommands]
+      await runSearch({ link: opened.link, setupCommands, fen, depth, onUpdate: setReadout })
+    } catch (error) {
+      const message = (error as Error).message
+      console.error('Engine test search failed: ' + message)
+      setErrorText(message)
+    } finally {
+      setIsRunning(false)
+    }
+  }
+
+  //------------------------------------------------------------------------------------------
+  //  handleStop — stops the running search (the engine answers with its best move so far)
+  //------------------------------------------------------------------------------------------
+  function handleStop(): void {
+    const opened = openedRef.current
+    if (opened !== null) stopSearch(opened.link)
+  }
+
+  const isStartDisabled = disabled || isRunning
+  const isStopDisabled = !isRunning
+  const showError = errorText !== null
+  const depthText = readout.depth === null ? '-' : String(readout.depth)
+  const scoreText = readout.scoreText ?? '-'
+  const bestMoveText = readout.bestMove ?? '-'
+  const npsText = readout.nps === null ? '-' : `${Math.round(readout.nps / 1000)} k nodes/s`
+  const engineTimeText = readout.engineTimeMs === null ? '-' : `${(readout.engineTimeMs / 1000).toFixed(1)} s`
+  const wallTimeText = readout.wallTimeMs === null ? '-' : `${(readout.wallTimeMs / 1000).toFixed(1)} s`
+  const rows = [
+    { label: 'Status', value: readout.status },
+    { label: 'Depth', value: depthText },
+    { label: 'Score', value: scoreText },
+    { label: 'Best move', value: bestMoveText },
+    { label: 'Speed', value: npsText },
+    { label: 'Engine time', value: engineTimeText },
+    { label: 'Wall time', value: wallTimeText }
+  ]
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.header}>
+        <Text style={styles.title}>{title}</Text>
+        <ActivityIndicator animating={isRunning} />
+      </View>
+      <View style={styles.buttons}>
+        <TestButton label='Start' onPress={handleStart} disabled={isStartDisabled} />
+        <TestButton label='Stop' onPress={handleStop} disabled={isStopDisabled} />
+      </View>
+      {rows.map(row => (
+        <View key={row.label} style={styles.row}>
+          <Text style={styles.rowLabel}>{row.label}</Text>
+          <Text style={styles.rowValue}>{row.value}</Text>
+        </View>
+      ))}
+      {showError && <Text style={styles.error}>{errorText}</Text>}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  panel: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, gap: 6 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  title: { fontSize: 17, fontWeight: 'bold' },
+  buttons: { flexDirection: 'row', gap: 8 },
+  row: { flexDirection: 'row' },
+  rowLabel: { width: 100, color: '#4b5563' },
+  rowValue: { flex: 1 },
+  error: { color: '#b91c1c' }
+})

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+  ==============================================================================================
+  1) DESCRIPTION
+    Engine host page for the WebView engine (route b). Runs stockfish.js 19 lite single-thread
+    (WASM) in a Web Worker and relays UCI text both ways:
+      app -> page:  the app calls window.sendToEngine('<uci command>') via injectJavaScript
+      page -> app:  every engine output line is posted to the app as
+                    { kind: 'line', text }, and failures as { kind: 'error', text }
+
+  2) NOTES
+    Opened from the APK as file:///android_asset/engine/index.html (copied there at prebuild by
+    app.config.ts withEngineAssets), so it needs no internet. The WebView must allow file access
+    from file URLs, or the Worker / .wasm load fails; any failure is posted back so the test
+    screen can show exactly what went wrong.
+
+  3) CHANGE HISTORY
+    2026-12-23 — new: engine test
+  ==============================================================================================
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>engine</title>
+  </head>
+  <body>
+    <script>
+      //
+      //  Engine file, relative to this page (both live in the engine folder)
+      //
+      var ENGINE_FILE = 'stockfish-19-lite-single.js'
+      var engineWorker = null
+
+      //----------------------------------------------------------------------------------------
+      //  postToApp — sends one message object to the React Native side
+      //  Params:  kind — 'line' | 'error' | 'ready';  text — the payload
+      //----------------------------------------------------------------------------------------
+      function postToApp(kind, text) {
+        var bridge = window.ReactNativeWebView
+        if (bridge) bridge.postMessage(JSON.stringify({ kind: kind, text: String(text) }))
+      }
+
+      //----------------------------------------------------------------------------------------
+      //  startEngine — creates the Worker and wires its output and errors to the app
+      //----------------------------------------------------------------------------------------
+      function startEngine() {
+        try {
+          engineWorker = new Worker(ENGINE_FILE)
+          engineWorker.onmessage = function (event) {
+            postToApp('line', event.data)
+          }
+          engineWorker.onerror = function (event) {
+            postToApp('error', 'Worker error: ' + (event.message || 'unknown'))
+          }
+          postToApp('ready', 'worker created')
+        } catch (error) {
+          postToApp('error', 'Worker could not start: ' + error.message)
+        }
+      }
+
+      //----------------------------------------------------------------------------------------
+      //  sendToEngine — called by the app (injectJavaScript) with one UCI command
+      //  Params:  command — the UCI text, e.g. 'go depth 20'
+      //----------------------------------------------------------------------------------------
+      window.sendToEngine = function (command) {
+        if (!engineWorker) {
+          postToApp('error', 'Engine not started')
+          return
+        }
+        engineWorker.postMessage(command)
+      }
+
+      window.onerror = function (message) {
+        postToApp('error', 'Page error: ' + message)
+      }
+
+      startEngine()
+    </script>
+  </body>
+</html>

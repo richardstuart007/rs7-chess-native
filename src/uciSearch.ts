@@ -1,0 +1,236 @@
+//==============================================================================================
+//  1) DESCRIPTION
+//    runSearch — runs one UCI search on any EngineLink and reports progress: uci / uciok, the
+//    route's own setup commands, isready / readyok, ucinewgame, position, go depth N, then
+//    streams every 'info' line into the readout until 'bestmove'.
+//
+//    Parameters:
+//      link          — the engine to search with
+//      setupCommands — route-specific commands sent after uciok (e.g. network paths, Threads)
+//      fen           — the position to search
+//      depth         — the depth to search to
+//      onUpdate      — called with the readout after every useful line
+//
+//    Returns:
+//      the final readout (status 'Done' or 'Stopped'); rejects if the engine reports an error
+//
+//  2) NOTES
+//    Wall time runs from sending 'go' to receiving 'bestmove'. The engine's own 'time' from its
+//    last info line is shown alongside it. A 'stop' (stopSearch) makes the engine answer
+//    'bestmove' at once, which ends the search normally.
+//
+//  3) CHANGE HISTORY
+//    2026-12-23 — new: engine test
+//==============================================================================================
+
+import type { EngineLink, SearchReadout } from '@/types'
+
+type LineWaiter = {
+  waitFor: (token: string, onOther?: (line: string) => void) => Promise<string>
+  close: () => void
+}
+
+type PendingWait = {
+  token: string
+  onOther?: (line: string) => void
+  resolve: (line: string) => void
+  reject: (error: Error) => void
+}
+
+export async function runSearch({
+  link,
+  setupCommands,
+  fen,
+  depth,
+  onUpdate
+}: {
+  link: EngineLink
+  setupCommands: string[]
+  fen: string
+  depth: number
+  onUpdate: (readout: SearchReadout) => void
+}): Promise<SearchReadout> {
+  let readout: SearchReadout = emptyReadout('Starting engine')
+  onUpdate(readout)
+  const lines = createLineWaiter(link)
+  try {
+    link.send('uci')
+    await lines.waitFor('uciok')
+    for (const command of setupCommands) link.send(command)
+    link.send('isready')
+    await lines.waitFor('readyok')
+    link.send('ucinewgame')
+    link.send(`position fen ${fen}`)
+
+    readout = { ...readout, status: 'Searching' }
+    onUpdate(readout)
+    const startedAt = Date.now()
+    link.send(`go depth ${depth}`)
+
+    const bestLine = await lines.waitFor('bestmove', line => {
+      readout = applyInfoLine(readout, line)
+      onUpdate(readout)
+    })
+    const wallTimeMs = Date.now() - startedAt
+    const bestMove = bestLine.split(' ')[1] ?? null
+    const reachedDepth = readout.depth !== null && readout.depth >= depth
+    const status = reachedDepth ? 'Done' : 'Stopped'
+    const finalReadout: SearchReadout = { ...readout, bestMove, wallTimeMs, status }
+    onUpdate(finalReadout)
+    return finalReadout
+  } finally {
+    lines.close()
+  }
+}
+
+//----------------------------------------------------------------------------------------------
+//  stopSearch — asks the engine to stop the current search (it then sends 'bestmove')
+//  Params:  link — the engine
+//----------------------------------------------------------------------------------------------
+export function stopSearch(link: EngineLink): void {
+  link.send('stop')
+}
+
+//----------------------------------------------------------------------------------------------
+//  emptyReadout — a readout with nothing measured yet
+//
+//  Params:
+//    status — the status text to show
+//
+//  Returns:
+//    the empty readout
+//----------------------------------------------------------------------------------------------
+export function emptyReadout(status: string): SearchReadout {
+  const readout: SearchReadout = {
+    depth: null,
+    scoreText: null,
+    bestMove: null,
+    nps: null,
+    engineTimeMs: null,
+    wallTimeMs: null,
+    status
+  }
+  return readout
+}
+
+//----------------------------------------------------------------------------------------------
+//  createLineWaiter — subscribes to the engine's lines and lets runSearch wait for the first
+//  line starting with a given token, passing every other line to a callback meanwhile. Any
+//  engine error line rejects the wait.
+//
+//  Params:
+//    link — the engine
+//
+//  Returns:
+//    waitFor (wait for a token) and close (unsubscribe)
+//----------------------------------------------------------------------------------------------
+function createLineWaiter(link: EngineLink): LineWaiter {
+  let pending: PendingWait | null = null
+  const unsubscribe = link.subscribe(handleLine)
+
+  //------------------------------------------------------------------------------------------
+  //  handleLine — routes one engine line to the current wait
+  //  Params:  line — one output line
+  //------------------------------------------------------------------------------------------
+  function handleLine(line: string): void {
+    if (pending === null) return
+    const current = pending
+    if (isErrorLine(line)) {
+      pending = null
+      current.reject(new Error(line))
+      return
+    }
+    if (line.startsWith(current.token)) {
+      pending = null
+      current.resolve(line)
+      return
+    }
+    current.onOther?.(line)
+  }
+
+  //------------------------------------------------------------------------------------------
+  //  waitFor — resolves with the first line starting with token
+  //  Params:  token — e.g. 'uciok';  onOther — called with every other line meanwhile
+  //  Returns: the matching line
+  //------------------------------------------------------------------------------------------
+  function waitFor(token: string, onOther?: (line: string) => void): Promise<string> {
+    const promise = new Promise<string>((resolve, reject) => {
+      pending = { token, onOther, resolve, reject }
+    })
+    return promise
+  }
+
+  const waiter: LineWaiter = { waitFor, close: unsubscribe }
+  return waiter
+}
+
+//----------------------------------------------------------------------------------------------
+//  isErrorLine — true for an engine line reporting a failure (e.g. a network file not found)
+//
+//  Params:
+//    line — one output line
+//
+//  Returns:
+//    true when the line reports an error
+//----------------------------------------------------------------------------------------------
+function isErrorLine(line: string): boolean {
+  const isError = line.startsWith('ERROR') || line.startsWith('info string ERROR')
+  return isError
+}
+
+//----------------------------------------------------------------------------------------------
+//  applyInfoLine — copies depth, score, speed, time and the first move of the main line from an
+//  'info' line into the readout; other lines leave it unchanged. Bound scores (lowerbound /
+//  upperbound) are skipped, as they are not final for that depth.
+//
+//  Params:
+//    readout — the readout so far
+//    line    — one output line
+//
+//  Returns:
+//    the updated readout
+//----------------------------------------------------------------------------------------------
+function applyInfoLine(readout: SearchReadout, line: string): SearchReadout {
+  const isScoredInfo = line.startsWith('info ') && line.includes(' score ') && line.includes(' pv ')
+  const isBound = line.includes('lowerbound') || line.includes('upperbound')
+  if (!isScoredInfo || isBound) return readout
+
+  const tokens = line.split(' ')
+  const depth = readNumberAfter(tokens, 'depth')
+  const nps = readNumberAfter(tokens, 'nps')
+  const engineTimeMs = readNumberAfter(tokens, 'time')
+  const scoreIndex = tokens.indexOf('score')
+  const scoreKind = tokens[scoreIndex + 1] ?? ''
+  const scoreValue = tokens[scoreIndex + 2] ?? ''
+  const scoreText = `${scoreKind} ${scoreValue}`
+  const pvIndex = tokens.indexOf('pv')
+  const bestMove = tokens[pvIndex + 1] ?? readout.bestMove
+
+  const updated: SearchReadout = {
+    ...readout,
+    depth: depth ?? readout.depth,
+    nps: nps ?? readout.nps,
+    engineTimeMs: engineTimeMs ?? readout.engineTimeMs,
+    scoreText,
+    bestMove
+  }
+  return updated
+}
+
+//----------------------------------------------------------------------------------------------
+//  readNumberAfter — the number following a keyword in an info line
+//
+//  Params:
+//    tokens  — the line split on spaces
+//    keyword — e.g. 'depth'
+//
+//  Returns:
+//    the number, or null when the keyword is absent
+//----------------------------------------------------------------------------------------------
+function readNumberAfter(tokens: string[], keyword: string): number | null {
+  const index = tokens.indexOf(keyword)
+  if (index < 0) return null
+  const value = Number(tokens[index + 1])
+  const result = Number.isFinite(value) ? value : null
+  return result
+}
