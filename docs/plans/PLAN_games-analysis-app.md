@@ -41,6 +41,9 @@ the rs7-chess export and the rest of the app.)
 ## Plan
 
 ### R. Engine test result (from PLAN_offline-chess-app)
+- [x] R0. dawikk-stockfish Gradle build fix (patch-package): moved to PLAN_dawikk-gradle-patch
+      (2026-12-23), committed and archived on its own. If further Gradle errors follow, the agreed
+      fallback is to build with route (b) only for now.
 - [ ] R1. Test criteria: runs with no internet on the user's Samsung; built on GitHub Actions;
       time to reach a given depth on a test position; the screen stays responsive; can stop a
       search; app size added.

@@ -1,6 +1,6 @@
 {
   "name": "rs7-chess-native",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "expo-router/entry",
   "dependencies": {
     "dawikk-stockfish": "^0.9.87",
@@ -18,10 +18,12 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start"
+    "start": "expo start",
+    "postinstall": "patch-package"
   },
   "private": true
 }
