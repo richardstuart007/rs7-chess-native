@@ -131,6 +131,8 @@ Part 4: app frame (from rs7-bridgequiz-native)
 - [x] C1. `.claude/CLAUDE.md` created 2026-12-23.
 - [x] C2. `git init` and the GitHub repo: done in the engine test.
 - [x] C3. Expo app scaffolded (SDK 58, RN 0.88): done in the engine test.
+- [x] C3b. VS Code settings and the `.npmrc` build fix: moved to PLAN_first-build-fixes
+      (2026-12-23), so they are committed and archived on their own.
 - [ ] C4. Copy the agreed parts from rs7-bridgequiz-native (G12 table).
 - [ ] C5. First-launch flow: read the list file, pick a player, download their file, store it on
       the phone, plus the runtime checks for the file.
