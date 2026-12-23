@@ -9,11 +9,6 @@
 //                    speed, the engine's own time and the wall time from 'go' to 'bestmove',
 //                    plus a status text
 //
-//  3) CHANGE HISTORY
-//    2026-12-23 — new: engine test
-//    2026-12-24 — SearchReadout.networkText added (test item 4: built-in networks)
-//    2026-12-24 — chess.com shapes and the phone's own game records (PLAN_chesscom-download)
-//
 //    chess.com (field names exactly as chess.com sends them, D3):
 //    ChesscomArchives — a player's archive list: one URL per month that has games, oldest first
 //    ChesscomMonth    — one month's games
@@ -27,6 +22,22 @@
 //    MonthIndex      — index.json: month key ('YYYY-MM') → MonthIndexEntry
 //    HeldPlayer      — a player on the phone: username (lower case) and the month keys held,
 //                      oldest first
+//
+//    Engine compare (PLAN_engine-compare; rs7-chess's column names kept):
+//    table_GamesDecon — the compare game's tgd_gamesdecon row (src/data/compareGame.json)
+//    table_GameEvals  — one of its saved tgev_game_evals rows (gev_cp from White's side)
+//    CompareGameFile  — the whole file: the game row and its eval rows, by gev_ply
+//    NativePositionResult — the phone's native Stockfish result for one position: its FEN, cp
+//                      from White's side (mate as ±(MATE_CP − n)), best move (UCI), depth
+//                      reached, nodes/s and search time
+//    NativeResults    — compare/<gd_gdid>.json: position index ('0' = start position, 'n' =
+//                      after gev_ply n − 1) → NativePositionResult
+//
+//  3) CHANGE HISTORY
+//    2026-12-23 — new: engine test
+//    2026-12-24 — SearchReadout.networkText added (test item 4: built-in networks)
+//    2026-12-24 — chess.com shapes and the phone's own game records (PLAN_chesscom-download)
+//    2026-12-24 — engine compare types (PLAN_engine-compare)
 //==============================================================================================
 
 export type EngineLink = {
@@ -91,3 +102,49 @@ export type HeldPlayer = {
   username: string
   months: string[]
 }
+
+export type table_GamesDecon = {
+  gd_gdid: number
+  gd_white_username: string
+  gd_black_username: string
+  gd_white_rating: number
+  gd_black_rating: number
+  gd_player: string
+  gd_player_color: string
+  gd_player_result: string
+  gd_opponent_username: string
+  gd_opponent_rating: number
+  gd_time_class: string
+  gd_time_control: string | null
+  gd_end_time: number
+  gd_eco_code: string | null
+  gd_opening_name: string | null
+  gd_game_url: string | null
+  gd_pgn: string | null
+}
+
+export type table_GameEvals = {
+  gev_ply: number
+  gev_san: string
+  gev_fen_after: string
+  gev_cp: number | null
+  gev_best_move: string | null
+  gev_best_move_san: string | null
+  gev_depth: number | null
+}
+
+export type CompareGameFile = {
+  tgd_gamesdecon: table_GamesDecon
+  tgev_game_evals: table_GameEvals[]
+}
+
+export type NativePositionResult = {
+  fen: string
+  cp: number
+  best_move: string | null
+  depth: number
+  nps: number | null
+  time_ms: number
+}
+
+export type NativeResults = Record<string, NativePositionResult>

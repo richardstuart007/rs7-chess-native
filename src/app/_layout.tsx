@@ -18,6 +18,7 @@
 //    2026-12-23 — new: engine test (one screen)
 //    2026-12-24 — bridgequiz's frame: font, AppBar on every screen, PlayerProvider; screens
 //                 index (Games), players, engine-test
+//    2026-12-24 — compare screen (engine compare, PLAN_engine-compare)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -52,6 +53,7 @@ export default function RootLayout() {
         <Stack.Screen name='index' options={{ title: APP_NAME }} />
         <Stack.Screen name='players' options={{ title: 'Players' }} />
         <Stack.Screen name='engine-test' options={{ title: 'Engine test' }} />
+        <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
       </Stack>
     </PlayerProvider>
   )

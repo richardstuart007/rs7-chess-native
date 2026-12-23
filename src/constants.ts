@@ -34,6 +34,11 @@
 //                                <base><username>/games/archives
 //    CHESSCOM_FETCH_TIMEOUT_MS — give up on a download after this long (K8: 15 s, as bridgequiz)
 //
+//    Engine compare (PLAN_engine-compare P4 / P5, rs7-chess's own values so the runs match):
+//    COMPARE_HASH_MB — Stockfish Hash for the compare run: 128, rs7-chess's STOCKFISH_HASH
+//    COMPARE_THREADS — Stockfish Threads for the compare run: 1
+//    MATE_CP         — rs7-chess's mate scale: mate in n is stored as ±(MATE_CP − n)
+//
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
 //    2026-12-23 — start position replaced by the position after move 5 of the same game (E-R0b)
@@ -41,6 +46,7 @@
 //                 download constants (the native engine's networks are built in, test item 4)
 //    2026-12-24 — look constants copied from rs7-bridgequiz-native (APP_BAR_COLOR lime green);
 //                 CHESSCOM_API_BASE_URL and CHESSCOM_FETCH_TIMEOUT_MS added
+//    2026-12-24 — COMPARE_HASH_MB, COMPARE_THREADS and MATE_CP added (engine compare)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -76,3 +82,7 @@ export const SCORE_COLOR_POOR = '#b91c1c'
 export const CHESSCOM_API_BASE_URL = 'https://api.chess.com/pub/player/'
 
 export const CHESSCOM_FETCH_TIMEOUT_MS = 15000
+
+export const COMPARE_HASH_MB = 128
+export const COMPARE_THREADS = 1
+export const MATE_CP = 10000

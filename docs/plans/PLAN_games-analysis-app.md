@@ -65,7 +65,8 @@ the rs7-chess export and the rest of the app.)
       and compare move by move (`gev_cp`, `gev_best_move`, `gev_depth`). Needs the game (PGN) and
       its saved evals in the test app; design to agree (which game, which depth, what the
       comparison screen shows). Note (2026-12-23): with games now from chess.com, the saved
-      rs7-chess evaluations would be test-only data built into the test app.
+      rs7-chess evaluations would be test-only data built into the test app. Being planned in
+      PLAN_engine-compare (user, 2026-12-24).
 - [ ] E-R1. Test criteria: runs with no internet on the user's Samsung; built on GitHub Actions;
       time to reach a given depth on a test position; the screen stays responsive; can stop a
       search; app size added.

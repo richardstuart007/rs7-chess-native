@@ -3,7 +3,7 @@
 //    GamesScreen — the app's home screen: the active player in a BlueBox (tap → Player screen),
 //    the month bar (◀ Previous, the month, Next ▶), a line with the number of games and when the
 //    month was downloaded plus Refresh, then the month's games in a ListBox, newest first. At the
-//    bottom the installed app version and a link to the engine test.
+//    bottom the installed app version and links to the engine compare and the engine test.
 //
 //  2) NOTES
 //    No player yet → the Player screen opens in place of this one. The first month shown is the
@@ -20,6 +20,7 @@
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download); the engine test screen moved
 //                 to app/engine-test.tsx
+//    2026-12-24 — footer link to the engine compare screen (PLAN_engine-compare)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -152,6 +153,13 @@ export default function GamesScreen() {
     router.push('/engine-test')
   }
 
+  //----------------------------------------------------------------------------------------------
+  //  openCompare — opens the engine compare screen
+  //----------------------------------------------------------------------------------------------
+  function openCompare(): void {
+    router.push('/compare')
+  }
+
   const username = activeUsername ?? ''
   const selectedIndex = selectedMonth === null ? -1 : monthKeys.indexOf(selectedMonth)
   const isPreviousDisabled = isBusy || selectedIndex <= 0
@@ -195,9 +203,14 @@ export default function GamesScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.note}>{versionText}</Text>
-        <Text style={styles.link} onPress={openEngineTest} accessibilityRole='link'>
-          Engine test
-        </Text>
+        <View style={styles.links}>
+          <Text style={styles.link} onPress={openCompare} accessibilityRole='link'>
+            Compare
+          </Text>
+          <Text style={styles.link} onPress={openEngineTest} accessibilityRole='link'>
+            Engine test
+          </Text>
+        </View>
       </View>
     </ScreenScroll>
   )
@@ -313,5 +326,6 @@ const styles = StyleSheet.create({
   message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#000000' },
   note: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
   footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  links: { flexDirection: 'row', gap: 16 },
   link: { fontFamily: APP_FONTS.bold, fontSize: 14, color: SET_BUTTON_COLOR }
 })
