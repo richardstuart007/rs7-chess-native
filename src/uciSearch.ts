@@ -1,12 +1,12 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    runSearch — runs one UCI search on any EngineLink and reports progress: uci / uciok, the
-//    route's own setup commands, isready / readyok, ucinewgame, position, go depth N, then
-//    streams every 'info' line into the readout until 'bestmove'.
+//    runSearch — runs one UCI search on an EngineLink and reports progress: uci / uciok, the
+//    setup commands, isready / readyok, ucinewgame, position, go depth N, then streams every
+//    'info' line into the readout until 'bestmove'.
 //
 //    Parameters:
 //      link          — the engine to search with
-//      setupCommands — route-specific commands sent after uciok (e.g. network paths, Threads)
+//      setupCommands — commands sent after uciok (e.g. Threads)
 //      fen           — the position to search
 //      depth         — the depth to search to
 //      onUpdate      — called with the readout after every useful line
@@ -18,12 +18,20 @@
 //    Wall time runs from sending 'go' to receiving 'bestmove'. The engine's own 'time' from its
 //    last info line is shown alongside it. A 'stop' (stopSearch) makes the engine answer
 //    'bestmove' at once, which ends the search normally.
+//    At the start of a search Stockfish reports each network it evaluates with ('info string
+//    NNUE evaluation using <file> ...'); those file names fill the readout's networkText.
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
+//    2026-12-24 — network file names captured into the readout (test item 4)
 //==============================================================================================
 
 import type { EngineLink, SearchReadout } from '@/types'
+
+//
+//  Stockfish's own UCI text announcing a network in use; the file name is the next word
+//
+const NETWORK_LINE_START = 'info string NNUE evaluation using '
 
 type LineWaiter = {
   waitFor: (token: string, onOther?: (line: string) => void) => Promise<string>
@@ -102,6 +110,7 @@ export function stopSearch(link: EngineLink): void {
 //----------------------------------------------------------------------------------------------
 export function emptyReadout(status: string): SearchReadout {
   const readout: SearchReadout = {
+    networkText: null,
     depth: null,
     scoreText: null,
     bestMove: null,
@@ -180,8 +189,9 @@ function isErrorLine(line: string): boolean {
 
 //----------------------------------------------------------------------------------------------
 //  applyInfoLine — copies depth, score, speed, time and the first move of the main line from an
-//  'info' line into the readout; other lines leave it unchanged. Bound scores (lowerbound /
-//  upperbound) are skipped, as they are not final for that depth.
+//  'info' line into the readout, and a network line's file name into networkText; other lines
+//  leave it unchanged. Bound scores (lowerbound / upperbound) are skipped, as they are not final
+//  for that depth.
 //
 //  Params:
 //    readout — the readout so far
@@ -191,6 +201,11 @@ function isErrorLine(line: string): boolean {
 //    the updated readout
 //----------------------------------------------------------------------------------------------
 function applyInfoLine(readout: SearchReadout, line: string): SearchReadout {
+  if (line.startsWith(NETWORK_LINE_START)) {
+    const withNetwork = addNetwork(readout, line)
+    return withNetwork
+  }
+
   const isScoredInfo = line.startsWith('info ') && line.includes(' score ') && line.includes(' pv ')
   const isBound = line.includes('lowerbound') || line.includes('upperbound')
   if (!isScoredInfo || isBound) return readout
@@ -214,6 +229,27 @@ function applyInfoLine(readout: SearchReadout, line: string): SearchReadout {
     scoreText,
     bestMove
   }
+  return updated
+}
+
+//----------------------------------------------------------------------------------------------
+//  addNetwork — adds the file name from a network line to the readout's networkText (each name
+//  once; Stockfish repeats them on every search)
+//
+//  Params:
+//    readout — the readout so far
+//    line    — a line starting with NETWORK_LINE_START
+//
+//  Returns:
+//    the updated readout
+//----------------------------------------------------------------------------------------------
+function addNetwork(readout: SearchReadout, line: string): SearchReadout {
+  const filename = line.slice(NETWORK_LINE_START.length).split(' ')[0] ?? ''
+  const known = readout.networkText === null ? [] : readout.networkText.split(', ')
+  const isNew = filename !== '' && !known.includes(filename)
+  const names = isNew ? [...known, filename] : known
+  const networkText = names.length === 0 ? null : names.join(', ')
+  const updated: SearchReadout = { ...readout, networkText }
   return updated
 }
 

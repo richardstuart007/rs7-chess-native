@@ -1,8 +1,13 @@
 # PLAN_games-analysis-app — rs7-chess-native
 
 ## Title
-rs7-chess-native: first real version. A player's games, exported from rs7-chess to R2,
-downloaded to the phone and analysed there with the engine chosen by the engine test.
+rs7-chess-native: first real version. A player's games, downloaded to the phone from chess.com
+and analysed there with the native Stockfish engine (dawikk-stockfish).
+
+**Change of direction (user, 2026-12-23): "the data need to come from chess.com, not r2".** The
+games come straight from chess.com's public API, not from an rs7-chess export on R2. Everything
+below that mentions the export, R2 or the list file is superseded where it conflicts; the items
+affected are marked. Open questions from this change: D1–D4.
 
 (Follows PLAN_offline-chess-app, 2026-12-23: that plan built the engine test and is archived with
 its commit. The open sections were moved here: the engine result, scope review, games decisions,
@@ -40,16 +45,48 @@ the rs7-chess export and the rest of the app.)
 
 ## Plan
 
-### R. Engine test result (from PLAN_offline-chess-app)
-- [x] R0. dawikk-stockfish Gradle build fix (patch-package): moved to PLAN_dawikk-gradle-patch
+### E-R. Engine test result (from PLAN_offline-chess-app)
+- [x] E-R0. dawikk-stockfish Gradle build fix (patch-package): moved to PLAN_dawikk-gradle-patch
       (2026-12-23), committed and archived on its own. If further Gradle errors follow, the agreed
       fallback is to build with route (b) only for now.
-- [ ] R1. Test criteria: runs with no internet on the user's Samsung; built on GitHub Actions;
+- [x] E-R0b / E-R0c. Move-5 test position and arm64-only build (smaller APK): moved to
+      PLAN_engine-test-build-2 (2026-12-23), committed and archived on its own.
+- [x] E-R0d. WebView engine (b) on the phone (user, 2026-12-23, first test build): "the stockfish
+      wasm is taking a long time", then "the wasm is producing nothing yet", then **"The wasm
+      failed but the other worked"**. Not diagnosed further: engine (a) works, so (b) is dropped.
+- [x] E-R0f. Remove engine (b) and its leftovers: agreed for build 2 (user, 2026-12-24: "remove
+      wasm and other redundancies"), PLAN_engine-test-build-2 item 3.
+- [ ] E-R0g. Test engine (a) without downloading the NNUE networks: `libstockfish-lib.so` is
+      ~113 MB, which suggests the networks are built in, so the 112 MB first-Start download may be
+      unnecessary. If it analyses at full strength without them, the download code goes (G4).
+- [ ] E-R0e. Better test (user, 2026-12-23): "the best test is to compare analysis already done
+      within the rs7-chess database and then re-do the same game and compare the output". I.e.
+      take a game with saved evaluations in `tgev_game_evals`, analyse the same game on the phone
+      and compare move by move (`gev_cp`, `gev_best_move`, `gev_depth`). Needs the game (PGN) and
+      its saved evals in the test app; design to agree (which game, which depth, what the
+      comparison screen shows). Note (2026-12-23): with games now from chess.com, the saved
+      rs7-chess evaluations would be test-only data built into the test app.
+- [ ] E-R1. Test criteria: runs with no internet on the user's Samsung; built on GitHub Actions;
       time to reach a given depth on a test position; the screen stays responsive; can stop a
       search; app size added.
-- [ ] R2. User installs the test APK on the Samsung, switches to airplane mode (after the first
+- [ ] E-R2. User installs the test APK on the Samsung, switches to airplane mode (after the first
       Start of (a) has downloaded the networks), runs both engines, reports the readouts.
-- [ ] R3. Result recorded here; engine chosen (G4) or the project stopped.
+- [ ] E-R3. Result recorded here; engine chosen (G4) or the project stopped. **First result
+      (user, 2026-12-23): native engine (a) worked on the Samsung, WASM (b) failed.** The project
+      goes on with (a). Readout (user, 2026-12-24), middlegame position (Black to move): depth
+      20, cp -74, best move f6e4 (…Nxe4), 584 k nodes/s, 5.9 s (reported as "5.9s 5.9s").
+
+### D. Games from chess.com (new, 2026-12-23)
+- [x] D1. Players: **any chess.com username** (user, 2026-12-24), typed in on the phone.
+- [x] D2. Games: **start with this month's games, and let the user go back to the previous month
+      ("next")** (user, 2026-12-24), one month at a time. Still to design: the month a new
+      account starts in, a month with no games, how far back the button goes (chess.com's
+      archive list gives the months that have games).
+- [x] D3. Stored field names: **chess.com's own** (user, 2026-12-24): `pgn`, `white.username`,
+      `white.rating`, `time_class`, `end_time`, `eco`, ... are the DD source, in place of `gd_*`.
+- [x] D4. Refresh: **fetch only what is not on the phone yet** (user, 2026-12-24). Note: the
+      current month is still growing, so Refresh re-fetches it; finished months are kept.
+      chess.com asks API clients to send a User-Agent: a generic app name, no personal details.
 
 ### S. Scope review: what runs native offline, what cannot
 Key: YES = works offline from exported data; WORK = possible, needs a choice/extra work;
@@ -103,7 +140,7 @@ Part 4: app frame (from rs7-bridgequiz-native)
 - [x] G2. Which games: **decided by rs7-chess's export, not the app** (user, 2026-12-23).
 - [ ] G3. Evaluations: leaning towards **the phone doing all evaluations** (user, 2026-12-23,
       "probably"), so `tgev_game_evals` would not be exported. Not final.
-- [ ] G4. Engine: chosen by the engine test (R3). Also to decide for route (a): how the ~112 MB
+- [ ] G4. Engine: chosen by the engine test (E-R3). Also to decide for route (a): how the ~112 MB
       of NNUE networks reach the phone in the real app (bundled vs first-launch download).
 - [x] G5. **Depth is user-controlled** (user, 2026-12-23). Still to agree: min / max / default
       depth values (no value assumed), and when analysis runs (whole game on opening it, or
@@ -125,7 +162,11 @@ Part 4: app frame (from rs7-bridgequiz-native)
       `ListRow`/`ListBox`, set download/store/check code, update banner, release script).
       Written as an old → new table first (minimal-diff copy), agreed before coding.
 
-### B. rs7-chess side (not built here: done in a session opened in rs7-chess)
+Superseded by D (2026-12-23): G1, G2 (count and choice were "decided by rs7-chess's export"),
+G3 (`tgev_game_evals` is not available from chess.com: the phone does all evaluations), G9 (no
+export file: see D3), S7/S8 (chess.com download now happens on the phone, online, on tap).
+
+### B. rs7-chess side — **dropped (2026-12-23): no rs7-chess export, no R2**
 - [ ] B1. Once G1–G3 and G9 are agreed, hand over the export spec: an `/owner` export page in
       rs7-chess writing one file per player plus the list file.
 - [ ] B2. User uploads the exported files to R2 (base URL to agree; same bucket as the bridge apps?).
@@ -137,8 +178,8 @@ Part 4: app frame (from rs7-bridgequiz-native)
 - [x] C3b. VS Code settings and the `.npmrc` build fix: moved to PLAN_first-build-fixes
       (2026-12-23), so they are committed and archived on their own.
 - [ ] C4. Copy the agreed parts from rs7-bridgequiz-native (G12 table).
-- [ ] C5. First-launch flow: read the list file, pick a player, download their file, store it on
-      the phone, plus the runtime checks for the file.
+- [ ] C5. First-launch flow: pick a player (D1), download their games from chess.com (D2, D4),
+      store them on the phone, plus runtime checks on what chess.com returns.
 - [ ] C7. Screens (each page design agreed before coding, as in bridgequiz): games list → game
       review with analysis. The engine test screen is replaced or moved aside.
 - [ ] C8. Refresh (re-download the active player's file) and change player, only on tap.

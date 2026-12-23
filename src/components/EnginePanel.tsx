@@ -1,14 +1,14 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    EnginePanel — one engine's section of the test screen, the same for both routes: title,
-//    Start / Stop, a spinner while searching (if it freezes, the screen is frozen), and the
-//    readout (status, depth, score, best move, speed, engine time, wall time) or the error.
+//    EnginePanel — the engine's section of the test screen: title, Start / Stop, a spinner while
+//    searching (if it freezes, the screen is frozen), and the readout (status, network, depth,
+//    score, best move, speed, engine time, wall time) or the error.
 //
 //    Parameters:
-//      title         — e.g. '(a) Native Stockfish'
+//      title         — e.g. 'Native Stockfish'
 //      openEngine    — starts the engine (first Start only; the result is kept) and returns its
-//                      EngineLink plus route-specific setup commands; onStatus reports progress
-//      extraCommands — further setup commands for this search (e.g. Threads)
+//                      EngineLink; onStatus reports progress
+//      extraCommands — setup commands for this search (e.g. Threads)
 //      fen           — the position to search
 //      depth         — the depth to search to
 //      disabled      — optional; Start is greyed out (e.g. the engine is not available yet)
@@ -18,6 +18,8 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
+//    2026-12-24 — openEngine returns the EngineLink only (no route setup commands); new
+//                 Network row (the network file(s) the engine reports using)
 //==============================================================================================
 
 import { useRef, useState } from 'react'
@@ -26,8 +28,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import TestButton from '@/components/TestButton'
 import type { EngineLink, SearchReadout } from '@/types'
 import { emptyReadout, runSearch, stopSearch } from '@/uciSearch'
-
-type OpenedEngine = { link: EngineLink; setupCommands: string[] }
 
 export default function EnginePanel({
   title,
@@ -38,7 +38,7 @@ export default function EnginePanel({
   disabled = false
 }: {
   title: string
-  openEngine: (onStatus: (text: string) => void) => Promise<OpenedEngine>
+  openEngine: (onStatus: (text: string) => void) => Promise<EngineLink>
   extraCommands: string[]
   fen: string
   depth: number
@@ -47,7 +47,7 @@ export default function EnginePanel({
   const [readout, setReadout] = useState<SearchReadout>(emptyReadout('Not started'))
   const [isRunning, setIsRunning] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
-  const openedRef = useRef<OpenedEngine | null>(null)
+  const linkRef = useRef<EngineLink | null>(null)
 
   //------------------------------------------------------------------------------------------
   //  handleStart — opens the engine if needed, then runs one search, showing progress
@@ -56,12 +56,11 @@ export default function EnginePanel({
     setIsRunning(true)
     setErrorText(null)
     try {
-      if (openedRef.current === null) {
-        openedRef.current = await openEngine(text => setReadout(emptyReadout(text)))
+      if (linkRef.current === null) {
+        linkRef.current = await openEngine(text => setReadout(emptyReadout(text)))
       }
-      const opened = openedRef.current
-      const setupCommands = [...opened.setupCommands, ...extraCommands]
-      await runSearch({ link: opened.link, setupCommands, fen, depth, onUpdate: setReadout })
+      const link = linkRef.current
+      await runSearch({ link, setupCommands: extraCommands, fen, depth, onUpdate: setReadout })
     } catch (error) {
       const message = (error as Error).message
       console.error('Engine test search failed: ' + message)
@@ -75,13 +74,14 @@ export default function EnginePanel({
   //  handleStop — stops the running search (the engine answers with its best move so far)
   //------------------------------------------------------------------------------------------
   function handleStop(): void {
-    const opened = openedRef.current
-    if (opened !== null) stopSearch(opened.link)
+    const link = linkRef.current
+    if (link !== null) stopSearch(link)
   }
 
   const isStartDisabled = disabled || isRunning
   const isStopDisabled = !isRunning
   const showError = errorText !== null
+  const networkText = readout.networkText ?? '-'
   const depthText = readout.depth === null ? '-' : String(readout.depth)
   const scoreText = readout.scoreText ?? '-'
   const bestMoveText = readout.bestMove ?? '-'
@@ -90,6 +90,7 @@ export default function EnginePanel({
   const wallTimeText = readout.wallTimeMs === null ? '-' : `${(readout.wallTimeMs / 1000).toFixed(1)} s`
   const rows = [
     { label: 'Status', value: readout.status },
+    { label: 'Network', value: networkText },
     { label: 'Depth', value: depthText },
     { label: 'Score', value: scoreText },
     { label: 'Best move', value: bestMoveText },
