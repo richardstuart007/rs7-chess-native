@@ -77,6 +77,7 @@ the rs7-chess export and the rest of the app.)
       20, cp -74, best move f6e4 (…Nxe4), 584 k nodes/s, 5.9 s (reported as "5.9s 5.9s").
 
 ### D. Games from chess.com (new, 2026-12-23)
+(Being carried out in PLAN_chesscom-download, with C5 and C8.)
 - [x] D1. Players: **any chess.com username** (user, 2026-12-24), typed in on the phone.
 - [x] D2. Games: **start with this month's games, and let the user go back to the previous month
       ("next")** (user, 2026-12-24), one month at a time. Still to design: the month a new
