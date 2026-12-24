@@ -34,10 +34,20 @@
 //                                <base><username>/games/archives
 //    CHESSCOM_FETCH_TIMEOUT_MS — give up on a download after this long (K8: 15 s, as bridgequiz)
 //
-//    Engine compare (PLAN_engine-compare P4 / P5, rs7-chess's own values so the runs match):
-//    COMPARE_HASH_MB — Stockfish Hash for the compare run: 128, rs7-chess's STOCKFISH_HASH
-//    COMPARE_THREADS — Stockfish Threads for the compare run: 1
-//    MATE_CP         — rs7-chess's mate scale: mate in n is stored as ±(MATE_CP − n)
+//    Analysis (game review and engine compare; rs7-chess's own values so the runs match):
+//    ANALYSIS_HASH_MB — Stockfish Hash for an analysis run: 128, rs7-chess's STOCKFISH_HASH
+//    ANALYSIS_THREADS — Stockfish Threads for an analysis run: 1
+//    MATE_CP          — rs7-chess's mate scale: mate in n is stored as ±(MATE_CP − n)
+//    ANALYSIS_DEPTH_CHOICES — the Game review depth buttons (PLAN_game-review R7): 12 / 16 / 20 / 24
+//    ANALYSIS_DEPTH_DEFAULT — the depth chosen when Game review opens: 16, rs7-chess's
+//                             STOCKFISH_DEPTH
+//    STOCKFISH_BLUNDER_CP / _MISTAKE_CP / _INACCURACY_CP — a move losing more than this many cp
+//                             (from the mover's side) is a blunder / mistake / inaccuracy:
+//                             200 / 100 / 50, rs7-chess's values and names
+//    CLASSIFICATION_SQUARE_COLORS — the colour of each badge, on the board's squares and in the
+//                             move list: rs7-chess's values and name
+//    LAST_MOVE_SQUARE_COLOR — the from / to squares of the move just played, when it has no
+//                             badge colour: rs7-chess's value
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
@@ -47,6 +57,11 @@
 //    2026-12-24 — look constants copied from rs7-bridgequiz-native (APP_BAR_COLOR lime green);
 //                 CHESSCOM_API_BASE_URL and CHESSCOM_FETCH_TIMEOUT_MS added
 //    2026-12-24 — COMPARE_HASH_MB, COMPARE_THREADS and MATE_CP added (engine compare)
+//    2026-12-25 — COMPARE_HASH_MB / COMPARE_THREADS renamed ANALYSIS_HASH_MB / ANALYSIS_THREADS
+//                 (same values, used by game review too); ANALYSIS_DEPTH_CHOICES,
+//                 ANALYSIS_DEPTH_DEFAULT, the STOCKFISH_*_CP limits and
+//                 CLASSIFICATION_SQUARE_COLORS added (PLAN_game-review); LAST_MOVE_SQUARE_COLOR
+//                 added
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -83,6 +98,21 @@ export const CHESSCOM_API_BASE_URL = 'https://api.chess.com/pub/player/'
 
 export const CHESSCOM_FETCH_TIMEOUT_MS = 15000
 
-export const COMPARE_HASH_MB = 128
-export const COMPARE_THREADS = 1
+export const ANALYSIS_HASH_MB = 128
+export const ANALYSIS_THREADS = 1
 export const MATE_CP = 10000
+
+export const ANALYSIS_DEPTH_CHOICES = [12, 16, 20, 24] as const
+export const ANALYSIS_DEPTH_DEFAULT = 16
+
+export const STOCKFISH_BLUNDER_CP = 200
+export const STOCKFISH_MISTAKE_CP = 100
+export const STOCKFISH_INACCURACY_CP = 50
+
+export const CLASSIFICATION_SQUARE_COLORS: Record<string, string> = {
+  blunder: 'rgba(239, 68, 68, 0.6)',
+  mistake: 'rgba(249, 115, 22, 0.6)',
+  inaccuracy: 'rgba(234, 179, 8, 0.5)'
+}
+
+export const LAST_MOVE_SQUARE_COLOR = 'rgba(255, 255, 0, 0.3)'

@@ -11,16 +11,18 @@
 //    list's months only (K3); a month not on the phone is downloaded on the way (offline: a
 //    message, and the screen stays on its month). Refresh follows K5 and then shows the newest
 //    month if that was the one on screen, else stays on the same month. Games whose rules are not
-//    'chess' are not shown (K6). Tapping a game does nothing yet (game review comes with
-//    analysis).
+//    'chess' are not shown (K6). Tapping a game opens Game review for it (player, month and the
+//    game's url passed as route params).
 //
 //    Row texts: 'v <opponent> (<rating>)'; '<date> · <colour> · <time class> <control>'; a badge
-//    from the player's own result: 'win' → Win; a DRAW_RESULTS code → Draw; any other → Loss.
+//    from the player's own result (gameText.ts resultBadge).
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download); the engine test screen moved
 //                 to app/engine-test.tsx
 //    2026-12-24 — footer link to the engine compare screen (PLAN_engine-compare)
+//    2026-12-25 — tapping a game opens Game review; DRAW_RESULTS, timeControlText and
+//                 resultBadge moved to gameText.ts (PLAN_game-review)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -33,23 +35,16 @@ import BlueBox from '@/components/BlueBox'
 import ListBox from '@/components/ListBox'
 import ListRow, { type ListRowResult } from '@/components/ListRow'
 import ScreenScroll from '@/components/ScreenScroll'
-import { APP_FONTS, SCORE_COLOR_FAIR, SCORE_COLOR_GOOD, SCORE_COLOR_POOR, SET_BUTTON_COLOR } from '@/constants'
+import { APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
 import { readArchiveMonths, readMonth, readMonthEntry } from '@/gameStore'
+import { resultBadge, timeControlText } from '@/gameText'
 import { usePlayers } from '@/playerContext'
 import type { ChesscomGame, MonthIndexEntry } from '@/types'
-
-//
-//  chess.com's own result codes (a side's `result`) that mean the game was drawn
-//
-const DRAW_RESULTS = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']
 
 //
 //  The only `rules` value shown (K6): standard chess
 //
 const STANDARD_RULES = 'chess'
-
-const SECONDS_PER_MINUTE = 60
-const SECONDS_PER_DAY = 86400
 
 type GameRowView = {
   key: string
@@ -147,6 +142,15 @@ export default function GamesScreen() {
   }
 
   //----------------------------------------------------------------------------------------------
+  //  openGame — opens Game review for one of the month's games
+  //  Params:  url — the game's chess.com url (its key in the month file)
+  //----------------------------------------------------------------------------------------------
+  function openGame(url: string): void {
+    if (activeUsername === null || selectedMonth === null) return
+    router.push({ pathname: '/game', params: { username: activeUsername, month: selectedMonth, url } })
+  }
+
+  //----------------------------------------------------------------------------------------------
   //  openEngineTest — opens the engine test screen
   //----------------------------------------------------------------------------------------------
   function openEngineTest(): void {
@@ -196,7 +200,7 @@ export default function GamesScreen() {
       {showGames && (
         <ListBox>
           {gameRows.map(row => (
-            <ListRow key={row.key} title={row.title} detail={row.detail} result={row.result} onPress={doNothing} />
+            <ListRow key={row.key} title={row.title} detail={row.detail} result={row.result} onPress={() => openGame(row.key)} />
           ))}
         </ListBox>
       )}
@@ -215,11 +219,6 @@ export default function GamesScreen() {
     </ScreenScroll>
   )
 }
-
-//----------------------------------------------------------------------------------------------
-//  doNothing — a game row's tap, until game review exists
-//----------------------------------------------------------------------------------------------
-function doNothing(): void {}
 
 //----------------------------------------------------------------------------------------------
 //  monthTitleText — a month key as a title
@@ -285,37 +284,6 @@ function gameRow(game: ChesscomGame, username: string): GameRowView {
     result: resultBadge(own.result)
   }
   return row
-}
-
-//----------------------------------------------------------------------------------------------
-//  timeControlText — chess.com's time_control in the usual minutes + increment form
-//  Params:  time_control — e.g. '180', '180+2', '30' or (daily) '1/86400'
-//  Returns: e.g. '3+0', '3+2', '30s+0' or '1 day'
-//----------------------------------------------------------------------------------------------
-function timeControlText(time_control: string): string {
-  if (time_control.includes('/')) {
-    const days = Math.round(Number(time_control.split('/')[1]) / SECONDS_PER_DAY)
-    const dailyText = days === 1 ? '1 day' : `${days} days`
-    return dailyText
-  }
-  const [base, increment = '0'] = time_control.split('+')
-  const baseSeconds = Number(base)
-  const baseText = baseSeconds >= SECONDS_PER_MINUTE ? String(baseSeconds / SECONDS_PER_MINUTE) : `${baseSeconds}s`
-  const text = `${baseText}+${increment}`
-  return text
-}
-
-//----------------------------------------------------------------------------------------------
-//  resultBadge — the player's own result as a Win / Draw / Loss badge
-//  Params:  result — chess.com's result code for the player's side
-//  Returns: the badge text and colour
-//----------------------------------------------------------------------------------------------
-function resultBadge(result: string): ListRowResult {
-  let badge: ListRowResult
-  if (result === 'win') badge = { text: 'Win', color: SCORE_COLOR_GOOD }
-  else if (DRAW_RESULTS.includes(result)) badge = { text: 'Draw', color: SCORE_COLOR_FAIR }
-  else badge = { text: 'Loss', color: SCORE_COLOR_POOR }
-  return badge
 }
 
 const styles = StyleSheet.create({

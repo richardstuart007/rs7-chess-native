@@ -11,11 +11,12 @@
 //    n + 1 for gev_ply n), its best move is the best move in the position before it (phone
 //    result n). A row counts in the summary only once both phone results exist. cp values are
 //    from White's side, mates as ±(MATE_CP − n). No pass / fail threshold (P8). Results are kept
-//    on the phone as each position finishes (compareStore), so leaving the screen or Stop keeps
+//    on the phone as each position finishes (resultStore), so leaving the screen or Stop keeps
 //    them and Start carries on.
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: engine compare (PLAN_engine-compare)
+//    2026-12-25 — results read through resultStore ('compare' folder) (PLAN_game-review step 2)
 //==============================================================================================
 
 import { useEffect, useRef, useState } from 'react'
@@ -23,10 +24,10 @@ import { StyleSheet, Text, View } from 'react-native'
 
 import AppButton from '@/components/AppButton'
 import ScreenScroll from '@/components/ScreenScroll'
-import { readNativeResults } from '@/compareStore'
 import { comparePositionFens, runCompare, startCompareAgain } from '@/compareRun'
 import { APP_FONTS, SCORE_COLOR_GOOD } from '@/constants'
 import compareGameJson from '@/data/compareGame.json'
+import { readNativeResults } from '@/resultStore'
 import type { CompareGameFile, NativeResults, table_GameEvals } from '@/types'
 
 const compareGame: CompareGameFile = compareGameJson
@@ -61,7 +62,7 @@ export default function CompareScreen() {
 
   useEffect(() => {
     async function load() {
-      const held = await readNativeResults(compareGame.tgd_gamesdecon.gd_gdid)
+      const held = await readNativeResults('compare', compareGame.tgd_gamesdecon.gd_gdid)
       setNativeResults(held)
     }
     load()

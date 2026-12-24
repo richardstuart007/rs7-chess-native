@@ -59,7 +59,7 @@ the rs7-chess export and the rest of the app.)
 - [ ] E-R0g. Test engine (a) without downloading the NNUE networks: `libstockfish-lib.so` is
       ~113 MB, which suggests the networks are built in, so the 112 MB first-Start download may be
       unnecessary. If it analyses at full strength without them, the download code goes (G4).
-- [ ] E-R0e. Better test (user, 2026-12-23): "the best test is to compare analysis already done
+- [x] E-R0e. Better test (user, 2026-12-23): "the best test is to compare analysis already done
       within the rs7-chess database and then re-do the same game and compare the output". I.e.
       take a game with saved evaluations in `tgev_game_evals`, analyse the same game on the phone
       and compare move by move (`gev_cp`, `gev_best_move`, `gev_depth`). Needs the game (PGN) and
@@ -67,6 +67,15 @@ the rs7-chess export and the rest of the app.)
       comparison screen shows). Note (2026-12-23): with games now from chess.com, the saved
       rs7-chess evaluations would be test-only data built into the test app. Being planned in
       PLAN_engine-compare (user, 2026-12-24).
+      **Result (phone run 2026-12-24, v1.0.6, game 74172, depth 16, Hash 128, 1 thread):**
+      82 of 82 moves compared; same best move 66 of 82 (80%); average cp difference 17; largest
+      66 (ply 53); phone search time 49.0 s for 83 positions (~0.6 s each). Every score has the
+      same sign on both sides (side and ply mapping correct). The phone's scores are larger in
+      size whenever one side is clearly better (e.g. plies 45–71 +20 to +60, 72–79 −20 to −57):
+      expected, as rs7-chess used stockfish.js 18 lite (small network) and the phone runs full
+      Stockfish (big network). The 16 different best moves are near-equal choices at depth 16
+      (diff 1–3 cp at plies 12, 15, 27, 34, 44) or in clearly winning positions where several
+      moves win (plies 48–63). Conclusion: the native engine is correct and fit for the app.
 - [ ] E-R1. Test criteria: runs with no internet on the user's Samsung; built on GitHub Actions;
       time to reach a given depth on a test position; the screen stays responsive; can stop a
       search; app size added.
@@ -156,8 +165,20 @@ Part 4: app frame (from rs7-bridgequiz-native)
 - [ ] G8. Games list: which fields per row, sort order, any filters.
 - [ ] G9. Export file format: tables in JSON form like bridgequiz contract v3, DB column names
       kept (`gd_*`, and `gev_*` if G3 says yes). Exact column list to agree.
-- [ ] G10. Chessboard: a community React Native chessboard package vs hand-built on
+- [x] G10. Chessboard: a community React Native chessboard package vs hand-built on
       `react-native-svg` + gesture handler. Both presented with tradeoffs; the user chooses.
+      **An existing package** (user, 2026-12-24). Game review, G5 depth (12 / 16 / 20 / 24,
+      default 16), G6 and G7 are planned in PLAN_game-review.
+      **Board proof of concept done (PLAN_game-review, archived, v1.0.7).** Deferred from it
+      (user, 2026-12-25, "proof of concept mode"), still to do on Game review:
+      - Analysis panel: depth buttons 12 / 16 / 20 / 24 (default 16; chosen = grey button),
+        Analyse / Stop, progress, "saved at depth" (runAnalysis folder 'analysis' and
+        moveReview.ts are already built).
+      - Score and badge for the move on show; best move in text (the better alternative to the
+        move just played); arrow = engine's best move in the position on the board.
+      - Eval bar: rs7-chess's 50% + cp / 8, held between 2% and 98%.
+      - Move list: tap to jump, badge colours, current move highlighted.
+      - formatCp copied exactly from rs7-chess (mate only at |cp| ≥ 10000).
 - [x] G11. App identity: settled in the engine test (repo `richardstuart007/rs7-chess-native`,
       "rs7 Chess", `com.richardstuart007.rs7chessnative`, scheme `rs7chessnative`, `rs7Chess.apk`).
 - [ ] G12. What is copied from rs7-bridgequiz-native (app frame, `AppBar`, `ScreenScroll`,

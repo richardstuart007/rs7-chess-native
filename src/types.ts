@@ -30,14 +30,21 @@
 //    NativePositionResult — the phone's native Stockfish result for one position: its FEN, cp
 //                      from White's side (mate as ±(MATE_CP − n)), best move (UCI), depth
 //                      reached, nodes/s and search time
-//    NativeResults    — compare/<gd_gdid>.json: position index ('0' = start position, 'n' =
-//                      after gev_ply n − 1) → NativePositionResult
+//    NativeResults    — compare/<gd_gdid>.json or analysis/<game id>.json: position index ('0' =
+//                      start position, 'n' = after gev_ply n − 1) → NativePositionResult
+//
+//    Game review (PLAN_game-review):
+//    ResultFolder       — where a game's NativeResults file lives: 'compare' or 'analysis'
+//    GamePly            — one move of a game read from its PGN: gev_ply (0 = White's first move),
+//                         SAN, UCI from / to squares and the FEN after it
+//    MoveClassification — a move's badge from its cp loss, rs7-chess's four values
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
 //    2026-12-24 — SearchReadout.networkText added (test item 4: built-in networks)
 //    2026-12-24 — chess.com shapes and the phone's own game records (PLAN_chesscom-download)
 //    2026-12-24 — engine compare types (PLAN_engine-compare)
+//    2026-12-25 — ResultFolder, GamePly, MoveClassification (PLAN_game-review)
 //==============================================================================================
 
 export type EngineLink = {
@@ -148,3 +155,15 @@ export type NativePositionResult = {
 }
 
 export type NativeResults = Record<string, NativePositionResult>
+
+export type ResultFolder = 'compare' | 'analysis'
+
+export type GamePly = {
+  gev_ply: number
+  gev_san: string
+  from: string
+  to: string
+  gev_fen_after: string
+}
+
+export type MoveClassification = 'blunder' | 'mistake' | 'inaccuracy' | 'good'

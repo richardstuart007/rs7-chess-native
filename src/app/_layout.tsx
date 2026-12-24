@@ -19,6 +19,8 @@
 //    2026-12-24 — bridgequiz's frame: font, AppBar on every screen, PlayerProvider; screens
 //                 index (Games), players, engine-test
 //    2026-12-24 — compare screen (engine compare, PLAN_engine-compare)
+//    2026-12-25 — game screen (Game review); everything inside GestureHandlerRootView, which the
+//                 chessboard's gestures need (PLAN_game-review)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -27,6 +29,8 @@ import { SourceSans3_700Bold_Italic } from '@expo-google-fonts/source-sans-3/700
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import { StyleSheet } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 import AppBar from '@/components/AppBar'
 import { TEST_BUILD } from '@/constants'
@@ -47,15 +51,18 @@ export default function RootLayout() {
   if (isWaitingForFonts) return null
 
   return (
-    <PlayerProvider>
-      <StatusBar style='light' />
-      <Stack screenOptions={SCREEN_OPTIONS}>
-        <Stack.Screen name='index' options={{ title: APP_NAME }} />
-        <Stack.Screen name='players' options={{ title: 'Players' }} />
-        <Stack.Screen name='engine-test' options={{ title: 'Engine test' }} />
-        <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
-      </Stack>
-    </PlayerProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <PlayerProvider>
+        <StatusBar style='light' />
+        <Stack screenOptions={SCREEN_OPTIONS}>
+          <Stack.Screen name='index' options={{ title: APP_NAME }} />
+          <Stack.Screen name='players' options={{ title: 'Players' }} />
+          <Stack.Screen name='engine-test' options={{ title: 'Engine test' }} />
+          <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
+          <Stack.Screen name='game' options={{ title: 'Game review' }} />
+        </Stack>
+      </PlayerProvider>
+    </GestureHandlerRootView>
   )
 }
 
@@ -67,3 +74,7 @@ function renderAppBar({ back }: { back?: object }) {
   const showBack = back !== undefined
   return <AppBar title={APP_NAME} showBack={showBack} />
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 }
+})
