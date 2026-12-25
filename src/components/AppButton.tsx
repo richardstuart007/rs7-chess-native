@@ -8,6 +8,7 @@
 //      label    — the button text
 //      onPress  — called when tapped (not called while disabled)
 //      disabled — optional; greys it out and ignores taps
+//      color    — optional; the button colour (default SET_BUTTON_COLOR), e.g. the red Stop
 //
 //  2) NOTES
 //    The look is bridgequiz's "Show available sets" button (sets.tsx listButton) and its grey
@@ -15,6 +16,7 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
+//    2026-12-25 — optional color prop (default unchanged), for the analysis Stop button
 //==============================================================================================
 
 import { Pressable, StyleSheet, Text } from 'react-native'
@@ -25,12 +27,14 @@ type Props = {
   label: string
   onPress: () => void
   disabled?: boolean
+  color?: string
 }
 
 export default function AppButton(props: Props) {
-  const { label, onPress, disabled = false } = props
+  const { label, onPress, disabled = false, color = SET_BUTTON_COLOR } = props
 
-  const buttonStyle = disabled ? [styles.button, styles.disabledButton] : styles.button
+  const colorStyle = { backgroundColor: color }
+  const buttonStyle = disabled ? [styles.button, colorStyle, styles.disabledButton] : [styles.button, colorStyle]
 
   return (
     <Pressable onPress={onPress} disabled={disabled} style={buttonStyle} accessibilityRole='button'>
@@ -41,7 +45,6 @@ export default function AppButton(props: Props) {
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: SET_BUTTON_COLOR,
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 14,

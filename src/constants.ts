@@ -48,6 +48,11 @@
 //                             move list: rs7-chess's values and name
 //    LAST_MOVE_SQUARE_COLOR — the from / to squares of the move just played, when it has no
 //                             badge colour: rs7-chess's value
+//    CLASSIFICATION_BADGE_COLORS — the analysis panel's count badges: background and text,
+//                             rs7-chess's red-500 / orange-500 / yellow-400 with white / white /
+//                             black text
+//    STOP_BUTTON_COLOR      — the analysis Stop button: rs7-chess's red-500
+//    ANALYSIS_PROGRESS_COLOR — the analysis progress bar: rs7-chess's blue-500
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
@@ -62,6 +67,8 @@
 //                 ANALYSIS_DEPTH_DEFAULT, the STOCKFISH_*_CP limits and
 //                 CLASSIFICATION_SQUARE_COLORS added (PLAN_game-review); LAST_MOVE_SQUARE_COLOR
 //                 added
+//    2026-12-25 — CLASSIFICATION_BADGE_COLORS, STOP_BUTTON_COLOR and ANALYSIS_PROGRESS_COLOR
+//                 added (PLAN_analysis-panel)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -114,5 +121,14 @@ export const CLASSIFICATION_SQUARE_COLORS: Record<string, string> = {
   mistake: 'rgba(249, 115, 22, 0.6)',
   inaccuracy: 'rgba(234, 179, 8, 0.5)'
 }
+
+export const CLASSIFICATION_BADGE_COLORS = {
+  blunder: { background: '#ef4444', text: '#ffffff' },
+  mistake: { background: '#f97316', text: '#ffffff' },
+  inaccuracy: { background: '#facc15', text: '#000000' }
+}
+
+export const STOP_BUTTON_COLOR = '#ef4444'
+export const ANALYSIS_PROGRESS_COLOR = '#3b82f6'
 
 export const LAST_MOVE_SQUARE_COLOR = 'rgba(255, 255, 0, 0.3)'
