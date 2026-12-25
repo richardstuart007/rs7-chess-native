@@ -9,7 +9,9 @@
 //      counts         — the game's counts, or null when no move has been analysed yet
 //      depth          — the depth chosen
 //      onDepthChange  — called with a new depth
-//      savedDepthText — 'Saved at depth 16' (and '(40 of 83 positions)' when part done), or null
+//      threads        — the engine Threads chosen
+//      onThreadsChange — called with new Threads
+//      savedDepthText — 'Saved at depth: 16–20' (and '(40 of 83 positions)' when part done), or null
 //      hasResults     — whether any position is held (button "Re-analyse", else "Analyse game")
 //      isRunning      — a run is in progress (progress and Stop shown, button hidden)
 //      progress       — positions done at the chosen depth, and the total, for the bar
@@ -18,15 +20,19 @@
 //      errorText      — the last run's error, or '' (the button becomes "Retry")
 //      onRun          — Analyse game / Re-analyse / Retry
 //      onStop         — Stop
+//      disableRun     — the run button disabled (a Position Analysis is running; rs7-chess's
+//                       disableRun)
 //
 //  3) CHANGE HISTORY
 //    2026-12-25 — new: Game review analysis panel (PLAN_analysis-panel)
+//    2026-12-26 — Threads buttons; disableRun (PLAN_analysis-board)
 //==============================================================================================
 
 import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 
 import AppButton from '@/components/AppButton'
 import DepthButtons from '@/components/DepthButtons'
+import ThreadsButtons from '@/components/ThreadsButtons'
 import { ANALYSIS_PROGRESS_COLOR, APP_FONTS, CLASSIFICATION_BADGE_COLORS, STOP_BUTTON_COLOR } from '@/constants'
 
 export type ClassificationCounts = {
@@ -46,6 +52,8 @@ type Props = {
   counts: ClassificationCounts | null
   depth: number
   onDepthChange: (depth: number) => void
+  threads: number
+  onThreadsChange: (threads: number) => void
   savedDepthText: string | null
   hasResults: boolean
   isRunning: boolean
@@ -55,6 +63,7 @@ type Props = {
   errorText: string
   onRun: () => void
   onStop: () => void
+  disableRun: boolean
 }
 
 export default function GameAnalysisPanel(props: Props) {
@@ -62,6 +71,8 @@ export default function GameAnalysisPanel(props: Props) {
     counts,
     depth,
     onDepthChange,
+    threads,
+    onThreadsChange,
     savedDepthText,
     hasResults,
     isRunning,
@@ -70,7 +81,8 @@ export default function GameAnalysisPanel(props: Props) {
     resultMessage,
     errorText,
     onRun,
-    onStop
+    onStop,
+    disableRun
   } = props
 
   const showCounts = counts !== null
@@ -103,9 +115,10 @@ export default function GameAnalysisPanel(props: Props) {
       {showNoAnalysis && <Text style={styles.note}>No analysis yet</Text>}
 
       <DepthButtons depth={depth} onDepthChange={onDepthChange} />
+      <ThreadsButtons threads={threads} onThreadsChange={onThreadsChange} />
       {showSavedDepth && <Text style={styles.note}>{savedDepthText}</Text>}
 
-      {showRun && <AppButton label={runLabel} onPress={onRun} />}
+      {showRun && <AppButton label={runLabel} onPress={onRun} disabled={disableRun} />}
       {showResult && <Text style={styles.result}>{resultMessage}</Text>}
 
       {isRunning && (

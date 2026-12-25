@@ -12,21 +12,26 @@
 //      readMonthEntry    — one month's index.json entry (ETag, downloaded at)
 //      isMonthFinished   — whether a stored month can never change again (K5)
 //      readActiveUsername / writeActiveUsername — the active player, remembered across restarts
+//      readAnalysisChoices / writeAnalysisChoice — the Game Analysis Depth and Threads last chosen
 //
 //  2) NOTES
 //    K4: a folder per player, games/<username>/, holding archives.json (the archive list as
 //    received), one file per month <YYYY>-<MM>.json (the month exactly as chess.com sent it, D3)
-//    and index.json (MonthIndex). The active player lives in rs7_ch_settings.json. A stored file
+//    and index.json (MonthIndex). The active player and the analysis choices live in
+//    rs7_ch_settings.json; each writer changes only its own field. A stored file
 //    that no longer passes the check is treated as not held. Nothing here throws: failures are
 //    logged and come back as empty / null / { ok: false }. Copied from rs7-bridgequiz-native's
 //    questionSetStore.ts.
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
+//    2026-12-26 — rs7_ch_settings.json also holds analysis_depth / analysis_threads;
+//                 writeActiveUsername keeps the other settings (PLAN_analysis-board T1)
 //==============================================================================================
 
 import { Directory, File, Paths } from 'expo-file-system'
 
+import { ANALYSIS_DEPTH_CHOICES, ANALYSIS_THREADS, ANALYSIS_THREADS_CHOICES, STOCKFISH_REANALYZE_DEFAULT_DEPTH } from '@/constants'
 import { checkArchives, checkMonth, type CheckResult } from '@/gameCheck'
 import type { ChesscomGame, HeldPlayer, MonthIndex, MonthIndexEntry } from '@/types'
 
@@ -37,7 +42,11 @@ const SETTINGS_FILENAME = 'rs7_ch_settings.json'
 const MONTH_FILENAME = /^\d{4}-\d{2}\.json$/
 const SAFE_USERNAME = /^[a-z0-9_-]+$/
 
-type Settings = { active_username: string }
+//
+//  rs7_ch_settings.json: the active player, and the Game Analysis Depth and Threads last chosen
+//  (PLAN_analysis-board T1)
+//
+type Settings = { active_username: string; analysis_depth: number; analysis_threads: number }
 
 //----------------------------------------------------------------------------------
 //  loadHeldPlayers — every player on the phone
@@ -169,28 +178,72 @@ export function isMonthFinished(monthKey: string, entry: MonthIndexEntry | null)
 //  Returns: the username, or null when none is saved or it can't be read
 //----------------------------------------------------------------------------------
 export async function readActiveUsername(): Promise<string | null> {
+  const settings = await readSettings()
+  const active_username = typeof settings.active_username === 'string' ? settings.active_username : null
+  return active_username
+}
+
+//----------------------------------------------------------------------------------
+//  writeActiveUsername — remembers the active player (the other settings are kept)
+//  Params:  active_username — the username
+//----------------------------------------------------------------------------------
+export async function writeActiveUsername(active_username: string): Promise<void> {
+  await writeSettings({ active_username })
+}
+
+//----------------------------------------------------------------------------------
+//  readAnalysisChoices — the Game Analysis Depth and Threads last chosen
+//  Returns: analysis_depth / analysis_threads; a value never chosen (or no longer one of the
+//           buttons) is its default, STOCKFISH_REANALYZE_DEFAULT_DEPTH / ANALYSIS_THREADS
+//----------------------------------------------------------------------------------
+export async function readAnalysisChoices(): Promise<{ analysis_depth: number; analysis_threads: number }> {
+  const settings = await readSettings()
+  const depthChoices: readonly number[] = ANALYSIS_DEPTH_CHOICES
+  const threadsChoices: readonly number[] = ANALYSIS_THREADS_CHOICES
+  const isDepthKnown = typeof settings.analysis_depth === 'number' && depthChoices.includes(settings.analysis_depth)
+  const isThreadsKnown = typeof settings.analysis_threads === 'number' && threadsChoices.includes(settings.analysis_threads)
+  const choices = {
+    analysis_depth: isDepthKnown ? (settings.analysis_depth as number) : STOCKFISH_REANALYZE_DEFAULT_DEPTH,
+    analysis_threads: isThreadsKnown ? (settings.analysis_threads as number) : ANALYSIS_THREADS
+  }
+  return choices
+}
+
+//----------------------------------------------------------------------------------
+//  writeAnalysisChoice — remembers a Game Analysis Depth or Threads (the other settings are kept)
+//  Params:  choice — { analysis_depth } or { analysis_threads }
+//----------------------------------------------------------------------------------
+export async function writeAnalysisChoice(choice: { analysis_depth: number } | { analysis_threads: number }): Promise<void> {
+  await writeSettings(choice)
+}
+
+//----------------------------------------------------------------------------------
+//  readSettings — rs7_ch_settings.json
+//  Returns: the settings held ({} when none, or the file can't be read)
+//----------------------------------------------------------------------------------
+async function readSettings(): Promise<Partial<Settings>> {
   try {
     const file = settingsFile()
-    if (!file.exists) return null
+    if (!file.exists) return {}
     const settings = JSON.parse(await file.text()) as Partial<Settings>
-    const active_username = typeof settings.active_username === 'string' ? settings.active_username : null
-    return active_username
+    return settings
   } catch (error) {
-    console.error('Active player not read: ' + (error as Error).message)
-    return null
+    console.error('Settings not read: ' + (error as Error).message)
+    return {}
   }
 }
 
 //----------------------------------------------------------------------------------
-//  writeActiveUsername — remembers the active player
-//  Params:  active_username — the username
+//  writeSettings — changes some settings, keeping the rest of rs7_ch_settings.json
+//  Params:  changes — the settings to change
 //----------------------------------------------------------------------------------
-export async function writeActiveUsername(active_username: string): Promise<void> {
+async function writeSettings(changes: Partial<Settings>): Promise<void> {
   try {
-    const settings: Settings = { active_username }
+    const held = await readSettings()
+    const settings: Partial<Settings> = { ...held, ...changes }
     await settingsFile().write(JSON.stringify(settings))
   } catch (error) {
-    console.error('Active player not saved: ' + (error as Error).message)
+    console.error('Settings not saved: ' + (error as Error).message)
   }
 }
 

@@ -37,14 +37,29 @@
 //    Analysis (game review and engine compare; rs7-chess's own values so the runs match):
 //    ANALYSIS_HASH_MB — Stockfish Hash for an analysis run: 128, rs7-chess's STOCKFISH_HASH
 //    ANALYSIS_THREADS — Stockfish Threads for an analysis run: 4 (was 1; faster, user
-//                       2026-12-26). Used by Game review and Compare
+//                       2026-12-26). The Threads until one is chosen (then remembered)
 //    MATE_CP          — rs7-chess's mate scale: mate in n is stored as ±(MATE_CP − n)
 //    ANALYSIS_FROM_MOVE — Game review analyses from this move number on: 5, the From move
 //                       rs7-chess types inline (Math.min(5, totalFullMoves)); named after its fromMove
 //    STOCKFISH_BESTLINE_LENGTH — moves kept in gev_best_line: 5, rs7-chess's name and value
 //    ANALYSIS_DEPTH_CHOICES — the Game review depth buttons (PLAN_game-review R7): 12 / 16 / 20 / 24
-//    ANALYSIS_DEPTH_DEFAULT — the depth chosen when Game review opens: 16, rs7-chess's
-//                             STOCKFISH_DEPTH
+//    STOCKFISH_REANALYZE_DEFAULT_DEPTH — the Game Analysis depth until one is chosen (then the
+//                             phone remembers it): 20, rs7-chess's name and value
+//    ANALYSIS_THREADS_CHOICES — the Threads buttons: 1 / 2 / 4 / 6 (default ANALYSIS_THREADS;
+//                             the choice is remembered and used by Game review and Compare)
+//
+//    Position Analysis (the position on the board; rs7-chess's names and values):
+//    STOCKFISH_DEEP_ANALYSIS_DEPTH  — its Depth: 24 (always opens at this; not remembered)
+//    STOCKFISH_DEEP_ANALYSIS_MULTIPV — its Lines: 3 (always opens at this; not remembered)
+//    STOCKFISH_DEEP_ANALYSIS_LINES_CHOICES — the Lines buttons: 1–5, rs7-chess's Lines list
+//    STOCKFISH_MIN_LINE_DEPTH — engine lines below this depth are not shown: 4, the value
+//                             rs7-chess's startInfiniteAnalysis types inline (depth >= 4)
+//    PLAYER_BAR_TOP_COLORS / PLAYER_BAR_BOTTOM_COLORS — the player bars above / below the board:
+//                             rs7-chess's gray-600 / white / blue-400 / red-400 and green-50 /
+//                             green-200 / gray-900 / blue-400 / red-600
+//    ENGINE_LINE_PLAYED_COLORS — an engine line that is the game's move: rs7-chess's amber-50 /
+//                             amber-300
+//    ANALYZE_POSITION_BUTTON_COLOR — Analyze Position: rs7-chess's purple-600
 //    STOCKFISH_BLUNDER_CP / _MISTAKE_CP / _INACCURACY_CP — a move losing more than this many cp
 //                             (from the mover's side) is a blunder / mistake / inaccuracy:
 //                             200 / 100 / 50, rs7-chess's values and names
@@ -84,6 +99,9 @@
 //    2026-12-26 — ANALYSIS_THREADS 1 → 4; ANALYSIS_FROM_MOVE 5, STOCKFISH_BESTLINE_LENGTH 5 and
 //                 the move table colours added
 //                 (PLAN_analysis-start-move)
+//    2026-12-26 — ANALYSIS_DEPTH_DEFAULT (16) replaced by STOCKFISH_REANALYZE_DEFAULT_DEPTH (20);
+//                 ANALYSIS_THREADS_CHOICES, the Position Analysis values and the player bar /
+//                 engine line colours added (PLAN_analysis-board)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -129,7 +147,18 @@ export const ANALYSIS_FROM_MOVE = 5
 export const STOCKFISH_BESTLINE_LENGTH = 5
 
 export const ANALYSIS_DEPTH_CHOICES = [12, 16, 20, 24] as const
-export const ANALYSIS_DEPTH_DEFAULT = 16
+export const STOCKFISH_REANALYZE_DEFAULT_DEPTH = 20
+export const ANALYSIS_THREADS_CHOICES = [1, 2, 4, 6] as const
+
+export const STOCKFISH_DEEP_ANALYSIS_DEPTH = 24
+export const STOCKFISH_DEEP_ANALYSIS_MULTIPV = 3
+export const STOCKFISH_DEEP_ANALYSIS_LINES_CHOICES = [1, 2, 3, 4, 5] as const
+export const STOCKFISH_MIN_LINE_DEPTH = 4
+
+export const PLAYER_BAR_TOP_COLORS = { background: '#4b5563', text: '#ffffff', rating: '#60a5fa', score: '#f87171' }
+export const PLAYER_BAR_BOTTOM_COLORS = { background: '#f0fdf4', border: '#bbf7d0', text: '#111827', rating: '#60a5fa', score: '#dc2626' }
+export const ENGINE_LINE_PLAYED_COLORS = { background: '#fffbeb', border: '#fcd34d' }
+export const ANALYZE_POSITION_BUTTON_COLOR = '#9333ea'
 
 export const STOCKFISH_BLUNDER_CP = 200
 export const STOCKFISH_MISTAKE_CP = 100

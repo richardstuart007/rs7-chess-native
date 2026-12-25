@@ -9,10 +9,12 @@
 //                        tgev_game_evals rows (analysis/<game id>.json)
 //      runAnalysis     — the engine compare: every position, kept per position
 //                        (compare/<gd_gdid>.json)
+//      runPositionAnalysis — Position Analysis: the position on the board, several lines
 //      START_FEN       — the standard start position, in gev_fen_after's 4-field form
 //
 //  2) NOTES
-//    Each search uses runSearch with Hash ANALYSIS_HASH_MB and Threads ANALYSIS_THREADS. The
+//    Each search uses Hash ANALYSIS_HASH_MB and the Threads last chosen (ANALYSIS_THREADS until
+//    one is); game runs set MultiPV 1, Position Analysis its own lines. The
 //    engine's score is from the side to move; it is turned to White's side using the FEN's side
 //    to move, and a mate in n becomes ±(MATE_CP − n), as rs7-chess stores it. Work held at the
 //    chosen depth or deeper is skipped (R8), so a stopped run carries on where it left off.
@@ -27,14 +29,30 @@
 //                 (PLAN_game-review step 2)
 //    2026-12-26 — runGameAnalysis added: Game review keeps tgev rows from a first position on;
 //                 runAnalysis is the compare's only (PLAN_analysis-start-move T3)
+//    2026-12-26 — remembered Threads, MultiPV set on every search; runGameAnalysis returns
+//                 rs7-chess's updatedPlies / skippedPlies; runPositionAnalysis added
+//                 (PLAN_analysis-board)
 //==============================================================================================
 
-import { ANALYSIS_HASH_MB, ANALYSIS_THREADS, MATE_CP } from '@/constants'
+import { Chess } from 'chess.js'
+
+import { ANALYSIS_HASH_MB, MATE_CP, STOCKFISH_MIN_LINE_DEPTH } from '@/constants'
 import { openNativeEngine } from '@/engineNative'
-import { buildGameEvalRow, loadGameEvals } from '@/gameEvals'
+import { buildGameEvalRow, loadGameEvals, uciLineToSans } from '@/gameEvals'
+import { readAnalysisChoices } from '@/gameStore'
 import { readNativeResults, saveGameEvals, saveNativeResult } from '@/resultStore'
-import type { GamePly, NativePositionResult, NativeResults, ResultFolder, SearchReadout, table_GameEvals } from '@/types'
-import { runSearch } from '@/uciSearch'
+import type {
+  EngineLink,
+  GamePly,
+  InfiniteAnalysisUpdate,
+  MultiPvResult,
+  NativePositionResult,
+  NativeResults,
+  ResultFolder,
+  SearchReadout,
+  table_GameEvals
+} from '@/types'
+import { runSearch, runSearchLines } from '@/uciSearch'
 
 //
 //  The standard starting position, in the same 4-field form as gev_fen_after (no move counters)
@@ -51,6 +69,201 @@ const NO_MOVE = '(none)'
 //
 let previousRun: Promise<void> = Promise.resolve()
 
+type GameRunResult = {
+  ending: 'done' | 'stopped'
+  updatedPlies: number
+  skippedPlies: number
+}
+
+//----------------------------------------------------------------------------------
+//  runPositionAnalysis — Position Analysis: one search of the position on the board with
+//  several lines (MultiPV), as rs7-chess's startInfiniteAnalysis + processUpdate
+//  Params:  fen          — the position
+//           depth        — the depth the search stops at
+//           numLines     — the lines wanted (MultiPV)
+//           playedSan    — the game's move from this position ('' at the end of the game), for
+//                          isActualMove ("(played)")
+//           onUpdate     — called with the live lines as the search deepens
+//           registerStop — given the function that stops the search now (Stop)
+//  Returns: the last update (the lines at the depth reached), or null when none came
+//----------------------------------------------------------------------------------
+export async function runPositionAnalysis({
+  fen,
+  depth,
+  numLines,
+  playedSan,
+  onUpdate,
+  registerStop
+}: {
+  fen: string
+  depth: number
+  numLines: number
+  playedSan: string
+  onUpdate: (update: InfiniteAnalysisUpdate) => void
+  registerStop: (stop: () => void) => void
+}): Promise<InfiniteAnalysisUpdate | null> {
+  const latest = await oneRunAtATime(() => analysePosition({ fen, depth, numLines, playedSan, onUpdate, registerStop }))
+  return latest
+}
+
+//----------------------------------------------------------------------------------
+//  analysePosition — runPositionAnalysis's search: keeps each rank's deepest line, and after each
+//  scored line passes on the legal, distinct lines, best first, as rs7-chess
+//  Params:  as runPositionAnalysis
+//  Returns: as runPositionAnalysis
+//----------------------------------------------------------------------------------
+async function analysePosition({
+  fen,
+  depth,
+  numLines,
+  playedSan,
+  onUpdate,
+  registerStop
+}: {
+  fen: string
+  depth: number
+  numLines: number
+  playedSan: string
+  onUpdate: (update: InfiniteAnalysisUpdate) => void
+  registerStop: (stop: () => void) => void
+}): Promise<InfiniteAnalysisUpdate | null> {
+  const link: EngineLink = await openNativeEngine(ignoreUpdate)
+  const setupCommands = await analysisSetupCommands(numLines)
+  const isWhiteToMove = fen.split(' ')[1] !== 'b'
+  const legalUcis = legalUciMoves(fen)
+  const stockResultsByRank = new Map<number, { cp: number; pv: string[]; depth: number }>()
+  let stockMaxDepth = 0
+  let latest: InfiniteAnalysisUpdate | null = null
+
+  //------------------------------------------------------------------------------
+  //  stopNow — Stop: the engine answers 'bestmove' at once, which ends the search
+  //------------------------------------------------------------------------------
+  function stopNow(): void {
+    link.send('stop')
+  }
+
+  //------------------------------------------------------------------------------
+  //  handleLine — one engine line: a scored line at STOCKFISH_MIN_LINE_DEPTH or deeper updates
+  //  its rank, then the lines are passed on
+  //  Params:  line — the engine line
+  //------------------------------------------------------------------------------
+  function handleLine(line: string): void {
+    const isScoredInfo = line.startsWith('info') && line.includes(' score ')
+    if (!isScoredInfo) return
+    const tokens = line.split(' ')
+    const lineDepth = numberAfter(tokens, 'depth') ?? 0
+    if (lineDepth < STOCKFISH_MIN_LINE_DEPTH) return
+    const rank = numberAfter(tokens, 'multipv') ?? 1
+    const scoreIndex = tokens.indexOf('score')
+    const cpSideToMove = scoreToCp(`${tokens[scoreIndex + 1]} ${tokens[scoreIndex + 2]}`)
+    const pvIndex = tokens.indexOf('pv')
+    const pv = pvIndex < 0 ? [] : tokens.slice(pvIndex + 1).filter(token => token !== '')
+    const existing = stockResultsByRank.get(rank)
+    if (existing === undefined || lineDepth > existing.depth) {
+      stockResultsByRank.set(rank, { cp: cpSideToMove, pv, depth: lineDepth })
+    }
+    stockMaxDepth = Math.max(stockMaxDepth, lineDepth)
+    const update: InfiniteAnalysisUpdate = {
+      depth: stockMaxDepth,
+      lines: displayLines(),
+      nodes: numberAfter(tokens, 'nodes') ?? 0,
+      nps: numberAfter(tokens, 'nps') ?? 0,
+      timeMs: numberAfter(tokens, 'time') ?? 0
+    }
+    latest = update
+    onUpdate(update)
+  }
+
+  //------------------------------------------------------------------------------
+  //  displayLines — rs7-chess processUpdate: every rank's line, illegal and repeated first
+  //  moves dropped, best first for the side to move, the first numLines ranked 1…, and the
+  //  game's move marked
+  //  Returns: the lines to show
+  //------------------------------------------------------------------------------
+  function displayLines(): MultiPvResult[] {
+    const lines: MultiPvResult[] = [...stockResultsByRank.entries()].map(([rank, data]) => {
+      const sans = uciLineToSans(fen, data.pv)
+      const cpWhite = isWhiteToMove ? data.cp : -data.cp
+      const engineLine: MultiPvResult = {
+        rank,
+        cp: cpWhite,
+        bestMoveUci: data.pv[0] ?? '',
+        bestMoveSan: sans[0] ?? '',
+        lineSans: sans,
+        lineUci: data.pv,
+        isActualMove: false
+      }
+      return engineLine
+    })
+    const legal = legalUcis.size > 0 ? lines.filter(engineLine => engineLine.bestMoveUci === '' || legalUcis.has(engineLine.bestMoveUci)) : lines
+    const seen = new Set<string>()
+    const unique = legal.filter(engineLine => {
+      const key = engineLine.bestMoveUci || engineLine.bestMoveSan
+      if (key === '' || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    unique.sort((lineA, lineB) => (isWhiteToMove ? lineB.cp - lineA.cp : lineA.cp - lineB.cp))
+    const display = unique.slice(0, numLines).map((engineLine, index) => ({
+      ...engineLine,
+      rank: index + 1,
+      isActualMove: playedSan !== '' && engineLine.bestMoveSan === playedSan
+    }))
+    return display
+  }
+
+  registerStop(stopNow)
+  await runSearchLines({ link, setupCommands, fen, depth, onStart: ignoreUpdate, onLine: handleLine })
+  return latest
+}
+
+//----------------------------------------------------------------------------------
+//  analysisSetupCommands — the engine options for a search: Hash ANALYSIS_HASH_MB, the Threads
+//  last chosen (Game Analysis's Threads buttons; ANALYSIS_THREADS until one is chosen) and
+//  MultiPV (1 for the game runs, so a Position Analysis's lines setting never carries over)
+//  Params:  multiPv — the lines to search
+//  Returns: the setoption commands
+//----------------------------------------------------------------------------------
+async function analysisSetupCommands(multiPv: number): Promise<string[]> {
+  const { analysis_threads } = await readAnalysisChoices()
+  const setupCommands = [
+    `setoption name Hash value ${ANALYSIS_HASH_MB}`,
+    `setoption name Threads value ${analysis_threads}`,
+    `setoption name MultiPV value ${multiPv}`
+  ]
+  return setupCommands
+}
+
+//----------------------------------------------------------------------------------
+//  legalUciMoves — every legal move in a position, in UCI (to drop engine lines that aren't)
+//  Params:  fen — the position
+//  Returns: the moves; empty when the FEN can't be read (then nothing is dropped, as rs7-chess)
+//----------------------------------------------------------------------------------
+function legalUciMoves(fen: string): Set<string> {
+  const legalUcis = new Set<string>()
+  try {
+    const validator = new Chess(fen)
+    for (const move of validator.moves({ verbose: true })) legalUcis.add(move.from + move.to + (move.promotion ?? ''))
+  } catch (error) {
+    console.error('Legal moves not read: ' + (error as Error).message)
+  }
+  return legalUcis
+}
+
+//----------------------------------------------------------------------------------
+//  numberAfter — the number following a keyword in an info line
+//  Params:  tokens  — the line split on spaces
+//           keyword — e.g. 'multipv'
+//  Returns: the number, or null when the keyword is absent
+//----------------------------------------------------------------------------------
+function numberAfter(tokens: string[], keyword: string): number | null {
+  const index = tokens.indexOf(keyword)
+  if (index < 0) return null
+  const value = Number(tokens[index + 1])
+  const result = Number.isFinite(value) ? value : null
+  return result
+}
+
 //----------------------------------------------------------------------------------
 //  runGameAnalysis — Game review's run, kept as tgev_game_evals rows
 //  Params:  id                 — the chess.com game number
@@ -61,9 +274,12 @@ let previousRun: Promise<void> = Promise.resolve()
 //           onRows             — called after each row is saved, with every row now held
 //           onStatus           — progress text ('Position 12 of 61', 'Starting native engine')
 //           shouldStop         — polled between positions; true ends the run there
-//  Returns: 'done' when every row from the first position on is held at depth or deeper,
-//           'stopped' when shouldStop ended it; rejects on an engine error (rows saved so far
-//           are kept)
+//  Returns: ending — 'done' when every row from the first position on is held at depth or
+//                    deeper, 'stopped' when shouldStop ended it
+//           updatedPlies — the rows this run built (rs7-chess's updatedPlies)
+//           skippedPlies — the rows already held at depth or deeper, kept (rs7-chess's
+//                          skippedPlies)
+//           Rejects on an engine error (rows saved so far are kept)
 //----------------------------------------------------------------------------------
 export async function runGameAnalysis({
   id,
@@ -83,18 +299,18 @@ export async function runGameAnalysis({
   onRows: (rows: table_GameEvals[]) => void
   onStatus: (text: string) => void
   shouldStop: () => boolean
-}): Promise<'done' | 'stopped'> {
-  const ending = await oneRunAtATime(() =>
+}): Promise<GameRunResult> {
+  const runResult = await oneRunAtATime(() =>
     analyseGameRows({ id, plies, positionFens, firstPositionIndex, depth, onRows, onStatus, shouldStop })
   )
-  return ending
+  return runResult
 }
 
 //----------------------------------------------------------------------------------
 //  analyseGameRows — the Game review loop, as rs7-chess analyzeGame: search each position a row
 //  still needs, and build a row as soon as both its positions are searched
 //  Params:  as runGameAnalysis
-//  Returns: 'done' or 'stopped'
+//  Returns: as runGameAnalysis
 //----------------------------------------------------------------------------------
 async function analyseGameRows({
   id,
@@ -114,7 +330,7 @@ async function analyseGameRows({
   onRows: (rows: table_GameEvals[]) => void
   onStatus: (text: string) => void
   shouldStop: () => boolean
-}): Promise<'done' | 'stopped'> {
+}): Promise<GameRunResult> {
   const heldRows = await loadGameEvals(id, plies, positionFens)
   const rowsByPly = new Map(heldRows.map(row => [row.gev_ply, row]))
   //
@@ -122,7 +338,7 @@ async function analyseGameRows({
   //
   const stockResults: Record<number, { result: NativePositionResult; pv: string[] }> = {}
   const link = await openNativeEngine(onStatus)
-  const setupCommands = [`setoption name Hash value ${ANALYSIS_HASH_MB}`, `setoption name Threads value ${ANALYSIS_THREADS}`]
+  const setupCommands = await analysisSetupCommands(1)
   const lastPly = plies.length - 1
   const runCount = positionFens.length - firstPositionIndex
 
@@ -137,6 +353,14 @@ async function analyseGameRows({
     return isDone
   }
 
+  //
+  //  The run's rows (the move into the first position to the last move): those already held
+  //  at depth or deeper are kept, as rs7-chess counts its skippedPlies
+  //
+  const runPlies = plies.map(ply => ply.gev_ply).filter(gev_ply => gev_ply >= firstPositionIndex - 1)
+  const skippedPlies = runPlies.filter(gev_ply => isRowDone(gev_ply)).length
+  let updatedPlies = 0
+
   for (let positionIndex = firstPositionIndex; positionIndex < positionFens.length; positionIndex++) {
     //
     //  A position belongs to the row of the move into it and the row of the move from it
@@ -144,7 +368,10 @@ async function analyseGameRows({
     const neededPlies = [positionIndex - 1, positionIndex].filter(gev_ply => gev_ply >= 0 && gev_ply <= lastPly)
     const needsSearch = neededPlies.some(gev_ply => !isRowDone(gev_ply))
     if (!needsSearch) continue
-    if (shouldStop()) return 'stopped'
+    if (shouldStop()) {
+      const stoppedResult: GameRunResult = { ending: 'stopped', updatedPlies, skippedPlies }
+      return stoppedResult
+    }
     onStatus(`Position ${positionIndex - firstPositionIndex + 1} of ${runCount}`)
     const fen = positionFens[positionIndex]
     const readout = await runSearch({ link, setupCommands, fen, depth, onUpdate: ignoreUpdate })
@@ -155,11 +382,13 @@ async function analyseGameRows({
     const before = positionIndex > firstPositionIndex ? (stockResults[positionIndex - 1] ?? null) : null
     const row = buildGameEvalRow(plies[gev_ply], positionFens[gev_ply], before?.result ?? null, before?.pv ?? [], stockResults[positionIndex].result)
     rowsByPly.set(gev_ply, row)
+    updatedPlies++
     const rows = [...rowsByPly.values()].sort((rowA, rowB) => rowA.gev_ply - rowB.gev_ply)
     await saveGameEvals(id, rows)
     onRows(rows)
   }
-  return 'done'
+  const doneResult: GameRunResult = { ending: 'done', updatedPlies, skippedPlies }
+  return doneResult
 }
 
 //----------------------------------------------------------------------------------
@@ -200,7 +429,7 @@ export async function runAnalysis({
 //  Params:  run — the analysis to run
 //  Returns: the run's own ending
 //----------------------------------------------------------------------------------
-async function oneRunAtATime(run: () => Promise<'done' | 'stopped'>): Promise<'done' | 'stopped'> {
+async function oneRunAtATime<T>(run: () => Promise<T>): Promise<T> {
   const waitFor = previousRun
   let finishRun: () => void = ignoreUpdate
   previousRun = new Promise<void>(resolve => {
@@ -240,7 +469,7 @@ async function analysePositions({
 }): Promise<'done' | 'stopped'> {
   let nativeResults = await readNativeResults(folder, id)
   const link = await openNativeEngine(onStatus)
-  const setupCommands = [`setoption name Hash value ${ANALYSIS_HASH_MB}`, `setoption name Threads value ${ANALYSIS_THREADS}`]
+  const setupCommands = await analysisSetupCommands(1)
 
   for (let positionIndex = 0; positionIndex < positionFens.length; positionIndex++) {
     const held = nativeResults[String(positionIndex)]

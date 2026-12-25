@@ -44,6 +44,13 @@
 //                         SAN, UCI from / to squares and the FEN after it
 //    MoveClassification — a move's badge from its cp loss, rs7-chess's four values
 //
+//    Position Analysis (PLAN_analysis-board; rs7-chess's names):
+//    MultiPvResult          — one engine line: rank, cp from White's side (mate as ±(MATE_CP − n)),
+//                             its first move (UCI / SAN), the whole line (SAN / UCI), and
+//                             isActualMove (rs7-chess's _isActualMove: the move the game played)
+//    InfiniteAnalysisUpdate — the live state of a Position Analysis: deepest depth, the lines,
+//                             nodes, nodes/s and the engine's time (ms)
+//
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
 //    2026-12-24 — SearchReadout.networkText added (test item 4: built-in networks)
@@ -52,6 +59,7 @@
 //    2026-12-25 — ResultFolder, GamePly, MoveClassification (PLAN_game-review)
 //    2026-12-26 — table_GameEvals + gev_best_line, gev_cp_change; GameEvalsFile; SearchReadout.pv
 //                 (PLAN_analysis-start-move T3)
+//    2026-12-26 — MultiPvResult, InfiniteAnalysisUpdate (PLAN_analysis-board)
 //==============================================================================================
 
 export type EngineLink = {
@@ -181,3 +189,21 @@ export type GamePly = {
 }
 
 export type MoveClassification = 'blunder' | 'mistake' | 'inaccuracy' | 'good'
+
+export type MultiPvResult = {
+  rank: number
+  cp: number
+  bestMoveUci: string
+  bestMoveSan: string
+  lineSans: string[]
+  lineUci: string[]
+  isActualMove: boolean
+}
+
+export type InfiniteAnalysisUpdate = {
+  depth: number
+  lines: MultiPvResult[]
+  nodes: number
+  nps: number
+  timeMs: number
+}

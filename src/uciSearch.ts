@@ -25,6 +25,8 @@
 //    2026-12-23 — new: engine test
 //    2026-12-24 — network file names captured into the readout (test item 4)
 //    2026-12-26 — the readout keeps the main line (pv), for gev_best_line (PLAN_analysis-start-move)
+//    2026-12-26 — the UCI exchange moved into runSearchLines (exported, used by Position
+//                 Analysis); only multipv 1 lines fill the readout (PLAN_analysis-board C1)
 //==============================================================================================
 
 import type { EngineLink, SearchReadout } from '@/types'
@@ -61,6 +63,63 @@ export async function runSearch({
 }): Promise<SearchReadout> {
   let readout: SearchReadout = emptyReadout('Starting engine')
   onUpdate(readout)
+  let startedAt = Date.now()
+
+  //------------------------------------------------------------------------------------------
+  //  handleSearchStart — 'go' is about to be sent: the readout shows Searching, the wall time
+  //  starts
+  //------------------------------------------------------------------------------------------
+  function handleSearchStart(): void {
+    readout = { ...readout, status: 'Searching' }
+    onUpdate(readout)
+    startedAt = Date.now()
+  }
+
+  //------------------------------------------------------------------------------------------
+  //  handleSearchLine — one line while searching, copied into the readout
+  //  Params:  line — the engine line
+  //------------------------------------------------------------------------------------------
+  function handleSearchLine(line: string): void {
+    readout = applyInfoLine(readout, line)
+    onUpdate(readout)
+  }
+
+  const bestLine = await runSearchLines({ link, setupCommands, fen, depth, onStart: handleSearchStart, onLine: handleSearchLine })
+  const wallTimeMs = Date.now() - startedAt
+  const bestMove = bestLine.split(' ')[1] ?? null
+  const reachedDepth = readout.depth !== null && readout.depth >= depth
+  const status = reachedDepth ? 'Done' : 'Stopped'
+  const finalReadout: SearchReadout = { ...readout, bestMove, wallTimeMs, status }
+  onUpdate(finalReadout)
+  return finalReadout
+}
+
+//----------------------------------------------------------------------------------------------
+//  runSearchLines — one UCI search, passing every line the engine sends while it searches to
+//  onLine (runSearch's readout, and Position Analysis's MultiPV lines, are built from them)
+//  Params:  link          — the engine
+//           setupCommands — commands sent after uciok (e.g. Threads, MultiPV)
+//           fen           — the position to search
+//           depth         — the depth to search to
+//           onStart       — called just before 'go' is sent
+//           onLine        — called with each line until 'bestmove'
+//  Returns: the 'bestmove' line; rejects if the engine reports an error
+//----------------------------------------------------------------------------------------------
+export async function runSearchLines({
+  link,
+  setupCommands,
+  fen,
+  depth,
+  onStart,
+  onLine
+}: {
+  link: EngineLink
+  setupCommands: string[]
+  fen: string
+  depth: number
+  onStart: () => void
+  onLine: (line: string) => void
+}): Promise<string> {
   const lines = createLineWaiter(link)
   try {
     link.send('uci')
@@ -70,23 +129,10 @@ export async function runSearch({
     await lines.waitFor('readyok')
     link.send('ucinewgame')
     link.send(`position fen ${fen}`)
-
-    readout = { ...readout, status: 'Searching' }
-    onUpdate(readout)
-    const startedAt = Date.now()
+    onStart()
     link.send(`go depth ${depth}`)
-
-    const bestLine = await lines.waitFor('bestmove', line => {
-      readout = applyInfoLine(readout, line)
-      onUpdate(readout)
-    })
-    const wallTimeMs = Date.now() - startedAt
-    const bestMove = bestLine.split(' ')[1] ?? null
-    const reachedDepth = readout.depth !== null && readout.depth >= depth
-    const status = reachedDepth ? 'Done' : 'Stopped'
-    const finalReadout: SearchReadout = { ...readout, bestMove, wallTimeMs, status }
-    onUpdate(finalReadout)
-    return finalReadout
+    const bestLine = await lines.waitFor('bestmove', onLine)
+    return bestLine
   } finally {
     lines.close()
   }
@@ -213,6 +259,11 @@ function applyInfoLine(readout: SearchReadout, line: string): SearchReadout {
   if (!isScoredInfo || isBound) return readout
 
   const tokens = line.split(' ')
+  //
+  //  Only the engine's best line (multipv 1) fills the readout, in case MultiPV is above 1
+  //
+  const multipv = readNumberAfter(tokens, 'multipv')
+  if (multipv !== null && multipv !== 1) return readout
   const depth = readNumberAfter(tokens, 'depth')
   const nps = readNumberAfter(tokens, 'nps')
   const engineTimeMs = readNumberAfter(tokens, 'time')
