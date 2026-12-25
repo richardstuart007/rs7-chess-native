@@ -1,13 +1,15 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    resultStore — the phone's native Stockfish results for a game, kept per position: the
-//    engine compare game (folder 'compare') and games analysed in Game review (folder
-//    'analysis').
+//    resultStore — the phone's native Stockfish results for a game: the engine compare game, per
+//    position (folder 'compare'), and games analysed in Game review, as rs7-chess's
+//    tgev_game_evals rows (folder 'analysis').
 //
 //    Exports:
 //      readNativeResults  — every result held for a game
 //      saveNativeResult   — adds (or replaces) one position's result
 //      clearNativeResults — removes a game's results ("Start again")
+//      readGameEvals      — a Game review game's tgev_game_evals rows
+//      saveGameEvals      — writes a Game review game's rows
 //
 //  2) NOTES
 //    One file per game, <folder>/<id>.json (NativeResults: position index → result); the id is
@@ -20,11 +22,13 @@
 //    2026-12-24 — new as compareStore.ts: engine compare (PLAN_engine-compare)
 //    2026-12-25 — renamed resultStore.ts; every function takes the folder first (PLAN_game-review
 //                 step 2, item 4)
+//    2026-12-26 — readGameEvals / saveGameEvals: Game review keeps tgev_game_evals rows
+//                 (PLAN_analysis-start-move T3)
 //==============================================================================================
 
 import { Directory, File, Paths } from 'expo-file-system'
 
-import type { NativePositionResult, NativeResults, ResultFolder } from '@/types'
+import type { GameEvalsFile, NativePositionResult, NativeResults, ResultFolder, table_GameEvals } from '@/types'
 
 //----------------------------------------------------------------------------------
 //  readNativeResults — every result held for a game
@@ -84,6 +88,40 @@ export function clearNativeResults(folder: ResultFolder, id: number): void {
   }
 }
 
+//----------------------------------------------------------------------------------
+//  readGameEvals — a Game review game's tgev_game_evals rows (analysis/<game id>.json)
+//  Params:  id — the chess.com game number
+//  Returns: the rows by gev_ply; [] when there is no file or it can't be read; null when the
+//           file is still in v1.0.8's per-position form (to be converted, gameEvals.ts)
+//----------------------------------------------------------------------------------
+export async function readGameEvals(id: number): Promise<table_GameEvals[] | null> {
+  try {
+    const file = resultsFile('analysis', id)
+    if (!file.exists) return []
+    const parsed = JSON.parse(await file.text()) as Partial<GameEvalsFile>
+    const rows = Array.isArray(parsed.tgev_game_evals) ? parsed.tgev_game_evals : null
+    return rows
+  } catch (error) {
+    console.error('Game analysis not read: ' + (error as Error).message)
+    return []
+  }
+}
+
+//----------------------------------------------------------------------------------
+//  saveGameEvals — writes a Game review game's rows, replacing the file
+//  Params:  id   — the chess.com game number
+//           rows — every row held, by gev_ply
+//----------------------------------------------------------------------------------
+export async function saveGameEvals(id: number, rows: table_GameEvals[]): Promise<void> {
+  const gameEvalsFile: GameEvalsFile = { tgev_game_evals: rows }
+  try {
+    const directory = new Directory(Paths.document, 'analysis')
+    directory.create({ idempotent: true, intermediates: true })
+    await resultsFile('analysis', id).write(JSON.stringify(gameEvalsFile))
+  } catch (error) {
+    console.error('Game analysis not saved: ' + (error as Error).message)
+  }
+}
 //----------------------------------------------------------------------------------
 //  resultsFile — a game's results file
 //  Params:  folder — 'compare' or 'analysis'

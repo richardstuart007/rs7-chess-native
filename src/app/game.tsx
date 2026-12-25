@@ -13,34 +13,42 @@
 //  2) NOTES
 //    The board is display only (no dragging, no hand-drawn arrows). It starts on the start
 //    position, turned so the player's own side is at the bottom; Flip turns it round. The move
-//    just played has its from / to squares coloured LAST_MOVE_SQUARE_COLOR. Under it the Game
-//    Analysis panel (GameAnalysisPanel): results are kept in analysis/<game id>.json; a run
+//    just played has its from / to squares coloured LAST_MOVE_SQUARE_COLOR. Header, board and
+//    buttons stay fixed; under them the tabs Moves (MoveTable: rs7-chess's move table, tap a
+//    move to show it) and Analysis (GameAnalysisPanel), whose content scrolls in the space left.
+//    Analysis is kept as rs7-chess's tgev_game_evals rows in analysis/<game id>.json (a v1.0.8
+//    per-position file is converted on open); a run starts at ANALYSIS_FROM_MOVE,
 //    skips positions saved at the chosen depth or deeper, and leaving the screen stops it after
-//    the current position. Eval bar, per-move score / badge, best-move arrow and the move list
-//    come later (deferred, user 2026-12-25).
+//    the current position. The rest of rs7-chess's board is planned in PLAN_analysis-board.
 //
 //  3) CHANGE HISTORY
 //    2026-12-25 — new: game review proof of concept (PLAN_game-review)
 //    2026-12-25 — Game Analysis panel: depth, Analyse / Stop, progress, saved depth, counts
 //                 (PLAN_analysis-panel)
+//    2026-12-26 — analysis starts at ANALYSIS_FROM_MOVE (move 5): counts, saved depth and
+//                 progress cover only moves / positions from there; a too-short game says so;
+//                 fixed top with Moves / Analysis tabs; analysis kept as tgev_game_evals rows
+//                 (PLAN_analysis-start-move)
 //==============================================================================================
 
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Chessboard, type ChessboardOptions } from 'react-native-chessboardjs'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { runAnalysis } from '@/analysisRun'
+import { runGameAnalysis } from '@/analysisRun'
 import AppButton from '@/components/AppButton'
+import ChoiceButtons, { type Choice } from '@/components/ChoiceButtons'
 import GameAnalysisPanel, { type ClassificationCounts } from '@/components/GameAnalysisPanel'
-import ScreenScroll from '@/components/ScreenScroll'
-import { ANALYSIS_DEPTH_DEFAULT, APP_FONTS, LAST_MOVE_SQUARE_COLOR } from '@/constants'
+import MoveTable from '@/components/MoveTable'
+import { ANALYSIS_DEPTH_DEFAULT, ANALYSIS_FROM_MOVE, APP_FONTS, LAST_MOVE_SQUARE_COLOR } from '@/constants'
 import { gameIdFromUrl, gamePositionFens, readGamePlies, type GamePlies } from '@/gamePositions'
 import { readMonth } from '@/gameStore'
 import { resultBadge, timeControlText } from '@/gameText'
+import { loadGameEvals } from '@/gameEvals'
 import { buildPlyReviews, type PlyReview } from '@/moveReview'
-import { readNativeResults } from '@/resultStore'
-import type { ChesscomGame, NativeResults } from '@/types'
+import type { ChesscomGame, table_GameEvals } from '@/types'
 
 type RouteParams = {
   username: string
@@ -48,19 +56,33 @@ type RouteParams = {
   url: string
 }
 
+type GameTab = 'moves' | 'analysis'
+
+//
+//  The tabs under the board (PLAN_analysis-start-move L1); the first is open when the screen opens
+//
+const GAME_TABS: Choice<GameTab>[] = [
+  { value: 'moves', text: 'Moves' },
+  { value: 'analysis', text: 'Analysis' }
+]
+
+const SCREEN_PADDING = 16
+
 export default function GameReviewScreen() {
   const [game, setGame] = useState<ChesscomGame | null>(null)
   const [gamePlies, setGamePlies] = useState<GamePlies | null>(null)
   const [positionIndex, setPositionIndex] = useState(0)
   const [isFlipped, setIsFlipped] = useState(false)
   const [message, setMessage] = useState('')
-  const [nativeResults, setNativeResults] = useState<NativeResults>({})
+  const [gameEvalRows, setGameEvalRows] = useState<table_GameEvals[]>([])
   const [depth, setDepth] = useState<number>(ANALYSIS_DEPTH_DEFAULT)
   const [isRunning, setIsRunning] = useState(false)
   const [statusText, setStatusText] = useState('')
   const [resultMessage, setResultMessage] = useState('')
   const [errorText, setErrorText] = useState('')
+  const [gameTab, setGameTab] = useState<GameTab>('moves')
   const stopRef = useRef(false)
+  const insets = useSafeAreaInsets()
 
   const { username, month, url } = useLocalSearchParams<RouteParams>()
   const gameId = gameIdFromUrl(url)
@@ -78,9 +100,9 @@ export default function GameReviewScreen() {
       setGame(found)
       setGamePlies(plies)
       setPositionIndex(0)
-      if (gameId !== null) {
-        const held = await readNativeResults('analysis', gameId)
-        setNativeResults(held)
+      if (gameId !== null && plies !== null) {
+        const heldRows = await loadGameEvals(gameId, plies.plies, gamePositionFens(plies))
+        setGameEvalRows(heldRows)
       }
     }
     load()
@@ -88,7 +110,7 @@ export default function GameReviewScreen() {
 
   //
   //  Leaving the screen stops a run after the position being searched (A8); a later run
-  //  carries on from the saved positions
+  //  carries on from the saved rows
   //
   useEffect(() => {
     return () => {
@@ -98,13 +120,17 @@ export default function GameReviewScreen() {
 
   //----------------------------------------------------------------------------------------------
   //  handleRun — analyses the game at the chosen depth (Analyse game / Re-analyse / Retry);
-  //  positions already saved at that depth or deeper are skipped
+  //  rows already saved at that depth or deeper are kept
   //----------------------------------------------------------------------------------------------
   async function handleRun(): Promise<void> {
     if (gameId === null || gamePlies === null) return
     const runDepth = depth
     setResultMessage('')
     setErrorText('')
+    if (isTooShort) {
+      setResultMessage('This game is too short to analyse')
+      return
+    }
     if (progress.done >= progress.total) {
       setResultMessage(`Already analysed at depth ${runDepth}`)
       return
@@ -113,12 +139,13 @@ export default function GameReviewScreen() {
     setIsRunning(true)
     setStatusText('')
     try {
-      const ending = await runAnalysis({
-        folder: 'analysis',
+      const ending = await runGameAnalysis({
         id: gameId,
+        plies: gamePlies.plies,
         positionFens,
+        firstPositionIndex,
         depth: runDepth,
-        onResult: setNativeResults,
+        onRows: setGameEvalRows,
         onStatus: setStatusText,
         shouldStop: () => stopRef.current
       })
@@ -152,6 +179,14 @@ export default function GameReviewScreen() {
   }
 
   //----------------------------------------------------------------------------------------------
+  //  handleSelectPly — a move tapped in the Moves tab: the board shows the position after it
+  //  Params:  gev_ply — the move tapped
+  //----------------------------------------------------------------------------------------------
+  function handleSelectPly(gev_ply: number): void {
+    goTo(gev_ply + 1)
+  }
+
+  //----------------------------------------------------------------------------------------------
   //  handleFlip — turns the board round
   //----------------------------------------------------------------------------------------------
   function handleFlip(): void {
@@ -159,6 +194,12 @@ export default function GameReviewScreen() {
   }
 
   const positionFens = gamePlies === null ? [] : gamePositionFens(gamePlies)
+  //
+  //  Analysis starts at the position before White's ANALYSIS_FROM_MOVE-th move (S3); a game
+  //  needs at least one move from there (two positions) to analyse
+  //
+  const firstPositionIndex = (ANALYSIS_FROM_MOVE - 1) * 2
+  const isTooShort = positionFens.length < firstPositionIndex + 2
   const lastIndex = positionFens.length - 1
   const fen = positionFens[positionIndex] ?? null
   const currentPly = gamePlies === null || positionIndex === 0 ? null : (gamePlies.plies[positionIndex - 1] ?? null)
@@ -178,25 +219,34 @@ export default function GameReviewScreen() {
   const titleText = headerTexts?.title ?? ''
   const detailText = headerTexts?.detail ?? ''
   const moveText = currentPly === null ? 'Start position' : plyLabel(currentPly.gev_ply, currentPly.gev_san)
-  const countText = `Move ${positionIndex} of ${lastIndex < 0 ? 0 : lastIndex}`
+  const countText = `   Move ${positionIndex} of ${lastIndex < 0 ? 0 : lastIndex}`
   const isBackDisabled = positionIndex <= 0
   const isForwardDisabled = positionIndex >= lastIndex
   const showHeader = headerTexts !== null
   const showBoard = fen !== null
   const showMessage = message !== ''
-  const plyReviews = gamePlies === null ? [] : buildPlyReviews(gamePlies.plies, positionFens, nativeResults)
+  const allPlyReviews = gamePlies === null ? [] : buildPlyReviews(gamePlies.plies, gameEvalRows)
+  const plyReviews = allPlyReviews.filter(plyReview => plyReview.ply.gev_ply >= firstPositionIndex)
   const counts = classificationCounts(plyReviews)
-  const heldResults = Object.values(nativeResults)
-  const hasResults = heldResults.length > 0
+  //
+  //  A run's rows: from the move into its first position (gev_ply firstPositionIndex − 1) to the
+  //  last move — one per position it searches
+  //
+  const heldRows = gameEvalRows.filter(row => row.gev_ply >= firstPositionIndex - 1 && row.gev_depth !== null)
+  const hasResults = heldRows.length > 0
+  const runRowCount = Math.max(0, positionFens.length - firstPositionIndex)
   const progress = {
-    done: heldResults.filter(result => result.depth >= depth).length,
-    total: positionFens.length
+    done: heldRows.filter(row => (row.gev_depth ?? 0) >= depth).length,
+    total: runRowCount
   }
-  const savedDepthText = savedDepthLine(nativeResults, positionFens.length)
+  const savedDepthText = savedDepthLine(heldRows, runRowCount)
   const showPanel = showBoard && gameId !== null
+  const showMovesTab = showBoard && gameTab === 'moves'
+  const showAnalysisTab = showPanel && gameTab === 'analysis'
+  const screenStyle = [styles.screen, { paddingBottom: SCREEN_PADDING + insets.bottom }]
 
   return (
-    <ScreenScroll>
+    <View style={screenStyle}>
       {showHeader && (
         <View>
           <Text style={styles.title}>{titleText}</Text>
@@ -212,7 +262,7 @@ export default function GameReviewScreen() {
       )}
 
       {showBoard && (
-        <View>
+        <View style={styles.controls}>
           <View style={styles.buttons}>
             <AppButton label='⏮' onPress={() => goTo(0)} disabled={isBackDisabled} />
             <AppButton label='◀' onPress={() => goTo(positionIndex - 1)} disabled={isBackDisabled} />
@@ -220,31 +270,39 @@ export default function GameReviewScreen() {
             <AppButton label='⏭' onPress={() => goTo(lastIndex)} disabled={isForwardDisabled} />
             <AppButton label='Flip' onPress={handleFlip} />
           </View>
-          <Text style={styles.move}>{moveText}</Text>
-          <Text style={styles.note}>{countText}</Text>
+          <Text style={styles.move}>
+            {moveText}
+            <Text style={styles.note}>{countText}</Text>
+          </Text>
+          <ChoiceButtons choices={GAME_TABS} chosen={gameTab} onChoose={setGameTab} />
         </View>
       )}
 
-      {showPanel && (
-        <GameAnalysisPanel
-          counts={counts}
-          depth={depth}
-          onDepthChange={setDepth}
-          savedDepthText={savedDepthText}
-          hasResults={hasResults}
-          isRunning={isRunning}
-          progress={progress}
-          statusText={statusText}
-          resultMessage={resultMessage}
-          errorText={errorText}
-          onRun={handleRun}
-          onStop={handleStop}
-        />
+      {showMovesTab && (
+        <MoveTable plyReviews={allPlyReviews} firstAnalysedPly={firstPositionIndex} currentPly={positionIndex - 1} onSelectPly={handleSelectPly} />
       )}
-    </ScreenScroll>
+
+      {showAnalysisTab && (
+        <ScrollView style={styles.tabBox}>
+          <GameAnalysisPanel
+            counts={counts}
+            depth={depth}
+            onDepthChange={setDepth}
+            savedDepthText={savedDepthText}
+            hasResults={hasResults}
+            isRunning={isRunning}
+            progress={progress}
+            statusText={statusText}
+            resultMessage={resultMessage}
+            errorText={errorText}
+            onRun={handleRun}
+            onStop={handleStop}
+          />
+        </ScrollView>
+      )}
+    </View>
   )
 }
-
 //----------------------------------------------------------------------------------------------
 //  lastMoveSquareStyles — the colour on the move just played's from / to squares
 //  Params:  from — the square moved from
@@ -276,17 +334,16 @@ function classificationCounts(plyReviews: PlyReview[]): ClassificationCounts | n
 }
 
 //----------------------------------------------------------------------------------------------
-//  savedDepthLine — "Saved at depth" for the positions held (A3)
-//  Params:  nativeResults — the results held
-//           positionCount — the game's positions (moves + 1)
-//  Returns: 'Saved at depth 16' (the lowest depth held), with '(40 of 83 positions)' when some
+//  savedDepthLine — "Saved at depth" for the rows held (A3)
+//  Params:  heldRows — the rows held for the moves a run covers (each with a gev_depth)
+//           rowCount — the rows a run covers (one per position from ANALYSIS_FROM_MOVE)
+//  Returns: 'Saved at depth 16' (the lowest depth held), with '(40 of 61 positions)' when some
 //           are missing; null when none is held
 //----------------------------------------------------------------------------------------------
-function savedDepthLine(nativeResults: NativeResults, positionCount: number): string | null {
-  const heldResults = Object.values(nativeResults)
-  if (heldResults.length === 0) return null
-  const lowestDepth = Math.min(...heldResults.map(result => result.depth))
-  const partText = heldResults.length < positionCount ? ` (${heldResults.length} of ${positionCount} positions)` : ''
+function savedDepthLine(heldRows: table_GameEvals[], rowCount: number): string | null {
+  if (heldRows.length === 0) return null
+  const lowestDepth = Math.min(...heldRows.map(row => row.gev_depth ?? 0))
+  const partText = heldRows.length < rowCount ? ` (${heldRows.length} of ${rowCount} positions)` : ''
   const line = `Saved at depth ${lowestDepth}${partText}`
   return line
 }
@@ -331,7 +388,10 @@ const styles = StyleSheet.create({
   title: { fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000' },
   note: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
   message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#b91c1c' },
-  move: { fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000', marginTop: 8 },
+  move: { fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000' },
+  screen: { flex: 1, padding: SCREEN_PADDING, gap: 8 },
   board: { width: '100%', aspectRatio: 1 },
-  buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' }
+  controls: { gap: 8 },
+  buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  tabBox: { flex: 1 }
 })

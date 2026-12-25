@@ -24,6 +24,7 @@
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
 //    2026-12-24 — network file names captured into the readout (test item 4)
+//    2026-12-26 — the readout keeps the main line (pv), for gev_best_line (PLAN_analysis-start-move)
 //==============================================================================================
 
 import type { EngineLink, SearchReadout } from '@/types'
@@ -117,6 +118,7 @@ export function emptyReadout(status: string): SearchReadout {
     nps: null,
     engineTimeMs: null,
     wallTimeMs: null,
+    pv: null,
     status
   }
   return readout
@@ -188,7 +190,7 @@ function isErrorLine(line: string): boolean {
 }
 
 //----------------------------------------------------------------------------------------------
-//  applyInfoLine — copies depth, score, speed, time and the first move of the main line from an
+//  applyInfoLine — copies depth, score, speed, time, the main line and its first move from an
 //  'info' line into the readout, and a network line's file name into networkText; other lines
 //  leave it unchanged. Bound scores (lowerbound / upperbound) are skipped, as they are not final
 //  for that depth.
@@ -220,6 +222,7 @@ function applyInfoLine(readout: SearchReadout, line: string): SearchReadout {
   const scoreText = `${scoreKind} ${scoreValue}`
   const pvIndex = tokens.indexOf('pv')
   const bestMove = tokens[pvIndex + 1] ?? readout.bestMove
+  const pv = tokens.slice(pvIndex + 1).filter(token => token !== '')
 
   const updated: SearchReadout = {
     ...readout,
@@ -227,7 +230,8 @@ function applyInfoLine(readout: SearchReadout, line: string): SearchReadout {
     nps: nps ?? readout.nps,
     engineTimeMs: engineTimeMs ?? readout.engineTimeMs,
     scoreText,
-    bestMove
+    bestMove,
+    pv
   }
   return updated
 }

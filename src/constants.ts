@@ -36,8 +36,12 @@
 //
 //    Analysis (game review and engine compare; rs7-chess's own values so the runs match):
 //    ANALYSIS_HASH_MB — Stockfish Hash for an analysis run: 128, rs7-chess's STOCKFISH_HASH
-//    ANALYSIS_THREADS — Stockfish Threads for an analysis run: 1
+//    ANALYSIS_THREADS — Stockfish Threads for an analysis run: 4 (was 1; faster, user
+//                       2026-12-26). Used by Game review and Compare
 //    MATE_CP          — rs7-chess's mate scale: mate in n is stored as ±(MATE_CP − n)
+//    ANALYSIS_FROM_MOVE — Game review analyses from this move number on: 5, the From move
+//                       rs7-chess types inline (Math.min(5, totalFullMoves)); named after its fromMove
+//    STOCKFISH_BESTLINE_LENGTH — moves kept in gev_best_line: 5, rs7-chess's name and value
 //    ANALYSIS_DEPTH_CHOICES — the Game review depth buttons (PLAN_game-review R7): 12 / 16 / 20 / 24
 //    ANALYSIS_DEPTH_DEFAULT — the depth chosen when Game review opens: 16, rs7-chess's
 //                             STOCKFISH_DEPTH
@@ -53,6 +57,14 @@
 //                             black text
 //    STOP_BUTTON_COLOR      — the analysis Stop button: rs7-chess's red-500
 //    ANALYSIS_PROGRESS_COLOR — the analysis progress bar: rs7-chess's blue-500
+//    CLASSIFICATION_TEXT_COLORS — the move table's move text per badge: rs7-chess MoveTree_shared's
+//                             red-600 / orange-500 / yellow-600 / blue-600 (good), same name
+//    MOVE_UNANALYSED_COLOR  — a move with no analysis: rs7-chess's gray-700
+//    MOVE_ACTIVE_COLOR      — the current move's background: rs7-chess's green-200
+//    MOVE_ANNOTATION_COLOR  — the ?? / ? / ?! after a move: rs7-chess's blue-500
+//    EVAL_NEGATIVE_COLOR / EVAL_POSITIVE_COLOR — an Eval cell's score: red-600 below 0,
+//                             gray-900 otherwise (rs7-chess evalColor)
+//    EVAL_DEPTH_COLOR       — the (depth) after a score: rs7-chess's gray-400
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
@@ -69,6 +81,9 @@
 //                 added
 //    2026-12-25 — CLASSIFICATION_BADGE_COLORS, STOP_BUTTON_COLOR and ANALYSIS_PROGRESS_COLOR
 //                 added (PLAN_analysis-panel)
+//    2026-12-26 — ANALYSIS_THREADS 1 → 4; ANALYSIS_FROM_MOVE 5, STOCKFISH_BESTLINE_LENGTH 5 and
+//                 the move table colours added
+//                 (PLAN_analysis-start-move)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -106,8 +121,12 @@ export const CHESSCOM_API_BASE_URL = 'https://api.chess.com/pub/player/'
 export const CHESSCOM_FETCH_TIMEOUT_MS = 15000
 
 export const ANALYSIS_HASH_MB = 128
-export const ANALYSIS_THREADS = 1
+export const ANALYSIS_THREADS = 4
 export const MATE_CP = 10000
+
+export const ANALYSIS_FROM_MOVE = 5
+
+export const STOCKFISH_BESTLINE_LENGTH = 5
 
 export const ANALYSIS_DEPTH_CHOICES = [12, 16, 20, 24] as const
 export const ANALYSIS_DEPTH_DEFAULT = 16
@@ -132,3 +151,16 @@ export const STOP_BUTTON_COLOR = '#ef4444'
 export const ANALYSIS_PROGRESS_COLOR = '#3b82f6'
 
 export const LAST_MOVE_SQUARE_COLOR = 'rgba(255, 255, 0, 0.3)'
+
+export const CLASSIFICATION_TEXT_COLORS: Record<string, string> = {
+  blunder: '#dc2626',
+  mistake: '#f97316',
+  inaccuracy: '#ca8a04',
+  good: '#2563eb'
+}
+export const MOVE_UNANALYSED_COLOR = '#374151'
+export const MOVE_ACTIVE_COLOR = '#bbf7d0'
+export const MOVE_ANNOTATION_COLOR = '#3b82f6'
+export const EVAL_NEGATIVE_COLOR = '#dc2626'
+export const EVAL_POSITIVE_COLOR = '#111827'
+export const EVAL_DEPTH_COLOR = '#9ca3af'

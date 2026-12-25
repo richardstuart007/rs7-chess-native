@@ -2,7 +2,7 @@
   "expo": {
     "name": "rs7 Chess",
     "slug": "rs7-chess-native",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "rs7chessnative",

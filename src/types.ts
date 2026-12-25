@@ -7,7 +7,7 @@
 //    SearchReadout — what one search shows on screen: the network file(s) the engine reports
 //                    using, depth reached, score (from the side to move), best move, engine
 //                    speed, the engine's own time and the wall time from 'go' to 'bestmove',
-//                    plus a status text
+//                    the main line (pv, UCI moves) and a status text
 //
 //    chess.com (field names exactly as chess.com sends them, D3):
 //    ChesscomArchives — a player's archive list: one URL per month that has games, oldest first
@@ -25,16 +25,21 @@
 //
 //    Engine compare (PLAN_engine-compare; rs7-chess's column names kept):
 //    table_GamesDecon — the compare game's tgd_gamesdecon row (src/data/compareGame.json)
-//    table_GameEvals  — one of its saved tgev_game_evals rows (gev_cp from White's side)
+//    table_GameEvals  — one tgev_game_evals row, rs7-chess's columns (gev_cp from White's side;
+//                      gev_gevid / gev_gdid left out): the compare game's saved rows and, since
+//                      2026-12-26, the rows Game review stores (gev_best_line / gev_cp_change
+//                      are absent in the compare file)
 //    CompareGameFile  — the whole file: the game row and its eval rows, by gev_ply
 //    NativePositionResult — the phone's native Stockfish result for one position: its FEN, cp
 //                      from White's side (mate as ±(MATE_CP − n)), best move (UCI), depth
 //                      reached, nodes/s and search time
-//    NativeResults    — compare/<gd_gdid>.json or analysis/<game id>.json: position index ('0' =
-//                      start position, 'n' = after gev_ply n − 1) → NativePositionResult
+//    NativeResults    — compare/<gd_gdid>.json (and v1.0.8's analysis/<game id>.json, converted
+//                      once): position index ('0' = start position, 'n' = after gev_ply n − 1)
+//                      → NativePositionResult
 //
 //    Game review (PLAN_game-review):
-//    ResultFolder       — where a game's NativeResults file lives: 'compare' or 'analysis'
+//    ResultFolder       — where a game's results file lives: 'compare' or 'analysis'
+//    GameEvalsFile      — analysis/<game id>.json: the game's tgev_game_evals rows, by gev_ply
 //    GamePly            — one move of a game read from its PGN: gev_ply (0 = White's first move),
 //                         SAN, UCI from / to squares and the FEN after it
 //    MoveClassification — a move's badge from its cp loss, rs7-chess's four values
@@ -45,6 +50,8 @@
 //    2026-12-24 — chess.com shapes and the phone's own game records (PLAN_chesscom-download)
 //    2026-12-24 — engine compare types (PLAN_engine-compare)
 //    2026-12-25 — ResultFolder, GamePly, MoveClassification (PLAN_game-review)
+//    2026-12-26 — table_GameEvals + gev_best_line, gev_cp_change; GameEvalsFile; SearchReadout.pv
+//                 (PLAN_analysis-start-move T3)
 //==============================================================================================
 
 export type EngineLink = {
@@ -60,6 +67,7 @@ export type SearchReadout = {
   nps: number | null
   engineTimeMs: number | null
   wallTimeMs: number | null
+  pv: string[] | null
   status: string
 }
 
@@ -137,7 +145,9 @@ export type table_GameEvals = {
   gev_cp: number | null
   gev_best_move: string | null
   gev_best_move_san: string | null
+  gev_best_line?: string[] | null
   gev_depth: number | null
+  gev_cp_change?: number | null
 }
 
 export type CompareGameFile = {
@@ -157,6 +167,10 @@ export type NativePositionResult = {
 export type NativeResults = Record<string, NativePositionResult>
 
 export type ResultFolder = 'compare' | 'analysis'
+
+export type GameEvalsFile = {
+  tgev_game_evals: table_GameEvals[]
+}
 
 export type GamePly = {
   gev_ply: number

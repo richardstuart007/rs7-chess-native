@@ -1,6 +1,6 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    DepthButtons — the analysis depth choice: one AppButton per ANALYSIS_DEPTH_CHOICES value
+//    DepthButtons — the analysis depth choice: one button per ANALYSIS_DEPTH_CHOICES value
 //    (12 / 16 / 20 / 24), the chosen one shown grey (PLAN_analysis-panel A2).
 //
 //    Parameters:
@@ -9,16 +9,15 @@
 //      choices       — optional; the depths offered (default ANALYSIS_DEPTH_CHOICES)
 //
 //  2) NOTES
-//    The chosen button is AppButton's disabled (grey) look, so tapping it again does nothing.
+//    A ChoiceButtons row labelled 'Depth' (PLAN_analysis-start-move L2).
 //
 //  3) CHANGE HISTORY
 //    2026-12-25 — new: Game review analysis panel (PLAN_analysis-panel)
+//    2026-12-26 — built on the shared ChoiceButtons (same look and behaviour)
 //==============================================================================================
 
-import { StyleSheet, Text, View } from 'react-native'
-
-import AppButton from '@/components/AppButton'
-import { ANALYSIS_DEPTH_CHOICES, APP_FONTS } from '@/constants'
+import ChoiceButtons, { type Choice } from '@/components/ChoiceButtons'
+import { ANALYSIS_DEPTH_CHOICES } from '@/constants'
 
 type Props = {
   depth: number
@@ -29,19 +28,7 @@ type Props = {
 export default function DepthButtons(props: Props) {
   const { depth, onDepthChange, choices = ANALYSIS_DEPTH_CHOICES } = props
 
-  const depthButtons = choices.map(choice => ({ choice, label: String(choice), isChosen: choice === depth }))
+  const depthChoices: Choice<number>[] = choices.map(choice => ({ value: choice, text: String(choice) }))
 
-  return (
-    <View style={styles.row}>
-      <Text style={styles.label}>Depth</Text>
-      {depthButtons.map(button => (
-        <AppButton key={button.choice} label={button.label} onPress={() => onDepthChange(button.choice)} disabled={button.isChosen} />
-      ))}
-    </View>
-  )
+  return <ChoiceButtons label='Depth' choices={depthChoices} chosen={depth} onChoose={onDepthChange} />
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  label: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#000000' }
-})

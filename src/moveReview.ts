@@ -1,37 +1,35 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    moveReview — each move of a game with its analysis, built from the per-position results
-//    (PLAN_game-review step 2 item 6 and step 6): the gev_* values rs7-chess stores per move, the
-//    cp loss from the mover's side and the move's badge.
+//    moveReview — each move of a game with its analysis, read from the game's tgev_game_evals
+//    rows (PLAN_analysis-start-move T3): the gev_* values, the cp loss from the mover's side and
+//    the move's badge.
 //
 //    Exports:
-//      PlyReview      — one move's review row
-//      buildPlyReviews — every move's row from the game's moves and the results held
-//      classifyMove   — a cp loss as a badge (rs7-chess classifyMove)
-//      bestMoveSan    — a UCI best move in SAN for the position it was found in
+//      PlyReview       — one move's review row
+//      buildPlyReviews — every move's row from the game's moves and its tgev rows
+//      classifyMove    — a cp loss as a badge (rs7-chess classifyMove)
+//      bestMoveSan     — a UCI best move in SAN for the position it was found in
 //
 //  2) NOTES
-//    As rs7-chess's analyzeGame: for gev_ply n, gev_cp is the position after the move (result
-//    n + 1, White's side) and gev_best_move the best move in the position before (result n).
-//    cpChange is from the mover's side (White moves on even plies): positive is good for the
-//    mover; cpLoss = max(0, −cpChange). gev_depth is the weaker of the two positions' depths.
-//    A row's analysis fields are null until both positions have a result.
+//    As rs7-chess: cp_loss = max(0, −gev_cp_change). A move with no row, or a row with no
+//    gev_cp_change (the row before the first position a run searched), has no badge.
 //
 //  3) CHANGE HISTORY
 //    2026-12-25 — new: game review (PLAN_game-review)
+//    2026-12-26 — built from the stored tgev rows, not per-position results; cp_before dropped
+//                 (PLAN_analysis-start-move T3)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
 
 import { STOCKFISH_BLUNDER_CP, STOCKFISH_INACCURACY_CP, STOCKFISH_MISTAKE_CP } from '@/constants'
-import type { GamePly, MoveClassification, NativeResults } from '@/types'
+import type { GamePly, MoveClassification, table_GameEvals } from '@/types'
 
 export type PlyReview = {
   ply: GamePly
   gev_cp: number | null
   gev_best_move: string | null
   gev_best_move_san: string | null
-  cp_before: number | null
   cp_loss: number | null
   classification: MoveClassification | null
   gev_depth: number | null
@@ -39,58 +37,37 @@ export type PlyReview = {
 
 //----------------------------------------------------------------------------------
 //  buildPlyReviews — every move's review row
-//  Params:  plies         — the game's moves
-//           positionFens  — index 0 = the start position, n = after gev_ply n − 1
-//           nativeResults — the results held for the game
+//  Params:  plies          — the game's moves
+//           gameEvalRows   — the game's tgev rows
 //  Returns: one PlyReview per move, in order
 //----------------------------------------------------------------------------------
-export function buildPlyReviews(plies: GamePly[], positionFens: string[], nativeResults: NativeResults): PlyReview[] {
-  const plyReviews = plies.map(ply => plyReview(ply, positionFens, nativeResults))
+export function buildPlyReviews(plies: GamePly[], gameEvalRows: table_GameEvals[]): PlyReview[] {
+  const rowsByPly = new Map(gameEvalRows.map(row => [row.gev_ply, row]))
+  const plyReviews = plies.map(ply => plyReview(ply, rowsByPly.get(ply.gev_ply) ?? null))
   return plyReviews
 }
 
 //----------------------------------------------------------------------------------
 //  plyReview — one move's review row
-//  Params:  ply           — the move
-//           positionFens  — the game's positions
-//           nativeResults — the results held
-//  Returns: the row (analysis fields null until both positions have a result)
+//  Params:  ply — the move
+//           row — its tgev row, or null
+//  Returns: the row (analysis fields null when there is no row)
 //----------------------------------------------------------------------------------
-function plyReview(ply: GamePly, positionFens: string[], nativeResults: NativeResults): PlyReview {
-  const before = nativeResults[String(ply.gev_ply)]
-  const after = nativeResults[String(ply.gev_ply + 1)]
-  if (before === undefined || after === undefined) {
-    const empty: PlyReview = {
-      ply,
-      gev_cp: null,
-      gev_best_move: null,
-      gev_best_move_san: null,
-      cp_before: null,
-      cp_loss: null,
-      classification: null,
-      gev_depth: null
-    }
-    return empty
-  }
-  const isWhiteMove = ply.gev_ply % 2 === 0
-  //
-  //  cpChange from the mover's own side: positive = good for the mover
-  //
-  const cpChange = isWhiteMove ? after.cp - before.cp : before.cp - after.cp
-  const cp_loss = Math.max(0, -cpChange)
+function plyReview(ply: GamePly, row: table_GameEvals | null): PlyReview {
+  const gev_cp_change = row?.gev_cp_change ?? null
+  const cp_loss = gev_cp_change === null ? null : Math.max(0, -gev_cp_change)
+  const classification = cp_loss === null ? null : classifyMove(cp_loss)
   const review: PlyReview = {
     ply,
-    gev_cp: after.cp,
-    gev_best_move: before.best_move,
-    gev_best_move_san: bestMoveSan(positionFens[ply.gev_ply], before.best_move),
-    cp_before: before.cp,
+    gev_cp: row?.gev_cp ?? null,
+    gev_best_move: row?.gev_best_move ?? null,
+    gev_best_move_san: row?.gev_best_move_san ?? null,
     cp_loss,
-    classification: classifyMove(cp_loss),
-    gev_depth: Math.min(before.depth, after.depth)
+    classification,
+    gev_depth: row?.gev_depth ?? null
   }
   return review
 }
-
 //----------------------------------------------------------------------------------
 //  classifyMove — a move's badge from its cp loss (rs7-chess's limits, strictly greater than)
 //  Params:  cpLoss — the move's centipawn loss
