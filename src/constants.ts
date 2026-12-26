@@ -80,6 +80,9 @@
 //    EVAL_NEGATIVE_COLOR / EVAL_POSITIVE_COLOR — an Eval cell's score: red-600 below 0,
 //                             gray-900 otherwise (rs7-chess evalColor)
 //    EVAL_DEPTH_COLOR       — the (depth) after a score: rs7-chess's gray-400
+//    MOVE_TABLE_ROW_HEIGHT  — a Moves table row's height (also the board sizing's row height)
+//    MOVE_TABLE_MIN_ROWS    — Moves table rows always kept visible under the board; the board
+//                             gets smaller on a short screen to leave room for them
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
@@ -102,6 +105,8 @@
 //    2026-12-26 — ANALYSIS_DEPTH_DEFAULT (16) replaced by STOCKFISH_REANALYZE_DEFAULT_DEPTH (20);
 //                 ANALYSIS_THREADS_CHOICES, the Position Analysis values and the player bar /
 //                 engine line colours added (PLAN_analysis-board)
+//    2026-12-26 — MOVE_TABLE_ROW_HEIGHT (30) and MOVE_TABLE_MIN_ROWS (6) added
+//                 (PLAN_phone-test-1-0-10)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -190,6 +195,8 @@ export const CLASSIFICATION_TEXT_COLORS: Record<string, string> = {
 export const MOVE_UNANALYSED_COLOR = '#374151'
 export const MOVE_ACTIVE_COLOR = '#bbf7d0'
 export const MOVE_ANNOTATION_COLOR = '#3b82f6'
+export const MOVE_TABLE_ROW_HEIGHT = 30
+export const MOVE_TABLE_MIN_ROWS = 6
 export const EVAL_NEGATIVE_COLOR = '#dc2626'
 export const EVAL_POSITIVE_COLOR = '#111827'
 export const EVAL_DEPTH_COLOR = '#9ca3af'

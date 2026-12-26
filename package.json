@@ -1,6 +1,6 @@
 {
   "name": "rs7-chess-native",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/source-sans-3": "^0.4.2",

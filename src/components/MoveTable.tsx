@@ -20,6 +20,7 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: Game review Moves tab (PLAN_analysis-start-move)
+//    2026-12-26 — row height from MOVE_TABLE_ROW_HEIGHT (PLAN_phone-test-1-0-10)
 //==============================================================================================
 
 import { useEffect, useRef } from 'react'
@@ -33,6 +34,7 @@ import {
   EVAL_POSITIVE_COLOR,
   MOVE_ACTIVE_COLOR,
   MOVE_ANNOTATION_COLOR,
+  MOVE_TABLE_ROW_HEIGHT,
   MOVE_UNANALYSED_COLOR
 } from '@/constants'
 import { formatCp } from '@/formatCp'
@@ -222,7 +224,7 @@ const styles = StyleSheet.create({
   box: { flex: 1 },
   headRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', paddingBottom: 4 },
   head: { fontFamily: APP_FONTS.bold, fontSize: 13, color: EVAL_DEPTH_COLOR },
-  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f9fafb', minHeight: 30 },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f9fafb', minHeight: MOVE_TABLE_ROW_HEIGHT },
   numberCol: { flex: 0.6 },
   moveCol: { flex: 1.2 },
   evalCol: { flex: 1.4 },
