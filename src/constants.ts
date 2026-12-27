@@ -81,6 +81,10 @@
 //                             gray-900 otherwise (rs7-chess evalColor)
 //    EVAL_DEPTH_COLOR       — the (depth) after a score: rs7-chess's gray-400
 //    MOVE_TABLE_ROW_HEIGHT  — a Moves table row's height (also the board sizing's row height)
+//    TABLET_MIN_SHORT_SIDE  — a screen whose shorter side is at least this (dp) is a tablet
+//                             (Android's sw600dp); a phone gets the reduced layout
+//    APP_BUTTON_SIZES       — AppButton's padding and font: smaller on a phone, the original
+//                             12 / 14 / 16 on a tablet
 //    MOVE_TABLE_MIN_ROWS    — Moves table rows always kept visible under the board; the board
 //                             gets smaller on a short screen to leave room for them
 //
@@ -107,6 +111,8 @@
 //                 engine line colours added (PLAN_analysis-board)
 //    2026-12-26 — MOVE_TABLE_ROW_HEIGHT (30) and MOVE_TABLE_MIN_ROWS (6) added
 //                 (PLAN_phone-test-1-0-10)
+//    2026-12-28 — TABLET_MIN_SHORT_SIDE (600) and APP_BUTTON_SIZES added; MOVE_TABLE_MIN_ROWS now
+//                 for the upright tablet only (PLAN_phone-test-1-0-11)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -197,6 +203,11 @@ export const MOVE_ACTIVE_COLOR = '#bbf7d0'
 export const MOVE_ANNOTATION_COLOR = '#3b82f6'
 export const MOVE_TABLE_ROW_HEIGHT = 30
 export const MOVE_TABLE_MIN_ROWS = 6
+export const TABLET_MIN_SHORT_SIDE = 600
+export const APP_BUTTON_SIZES = {
+  phone: { paddingVertical: 6, paddingHorizontal: 10, fontSize: 14 },
+  tablet: { paddingVertical: 12, paddingHorizontal: 14, fontSize: 16 }
+} as const
 export const EVAL_NEGATIVE_COLOR = '#dc2626'
 export const EVAL_POSITIVE_COLOR = '#111827'
 export const EVAL_DEPTH_COLOR = '#9ca3af'

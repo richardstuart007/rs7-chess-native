@@ -1,9 +1,13 @@
 //==============================================================================================
 //  1) DESCRIPTION
 //    GameReviewScreen — "Game review": one game from the Games list on the react-native-chessboardjs
-//    board, laid out as rs7-chess's analysis board (PLAN_analysis-board): the opening (ECO) and
-//    time class, the opponent's bar, the board, the player's bar, the game info line, first /
-//    back / forward / last and Flip, then the tabs Moves, Analysis and Position.
+//    board, in one of three layouts by device (useIsTablet, PLAN_phone-test-1-0-11), each made of
+//    GameBoardColumn (bars, board) and GameTabs (Moves, Analysis, Position):
+//      phone          — full-width board; no controls or move line (moves are tapped in the Moves
+//                       table) and no Flip; the opening and game info lines top the Analysis tab
+//      tablet upright — rs7-chess's analysis board column (PLAN_analysis-board): opening line,
+//                       bars, board, info line, ⏮ ◀ ▶ ⏭ Flip, move line, then the tabs
+//      tablet sideways — that column on the left, the tabs on the right
 //
 //    Parameters (route params, from the Games list):
 //      username — the active player (lower case)
@@ -12,12 +16,13 @@
 //
 //  2) NOTES
 //    The board is display only (no dragging, no hand-drawn arrows). It starts on the start
-//    position, turned so the player's own side is at the bottom; Flip turns it round (and swaps
-//    the player bars). The move just played has its from / to squares coloured
+//    position, turned so the player's own side is at the bottom; on a tablet Flip turns it round
+//    (and swaps the player bars). The move just played has its from / to squares coloured
 //    LAST_MOVE_SQUARE_COLOR, its to-square in its badge colour when it is a blunder / mistake /
-//    inaccuracy (as rs7-chess). Header, board and buttons stay fixed; the tab's content scrolls in
-//    the space left, which is never less than the heading row plus MOVE_TABLE_MIN_ROWS rows: on a
-//    short screen the board (with its player bars and info line) gets smaller to leave it. Moves (MoveTable, tap a move to show it), Analysis (GameAnalysisPanel: Depth
+//    inaccuracy (as rs7-chess). The board column stays fixed; the tab's content scrolls in the
+//    space left. On an upright tablet that space is never less than the heading row plus
+//    MOVE_TABLE_MIN_ROWS rows (the board shrinks a little if needed); sideways the board is sized
+//    to the height. Moves (MoveTable, tap a move to show it), Analysis (GameAnalysisPanel: Depth
 //    and Threads, both remembered on the phone) and Position (PositionAnalysisPanel: the position
 //    on the board with several engine lines).
 //    Analysis is kept as rs7-chess's tgev_game_evals rows in analysis/<game id>.json (a v1.0.8
@@ -41,21 +46,21 @@
 //    2026-12-26 — the board gets smaller on a short screen so the tab area always shows the
 //                 heading and MOVE_TABLE_MIN_ROWS rows; player bars and info line keep the
 //                 board's width (PLAN_phone-test-1-0-10)
+//    2026-12-28 — three layouts by device (phone reduced, tablet upright / sideways full), split
+//                 into GameBoardColumn and GameTabs; Flip only on a tablet
+//                 (PLAN_phone-test-1-0-11)
 //==============================================================================================
 
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native'
-import { Chessboard, type ChessboardOptions } from 'react-native-chessboardjs'
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { type ChessboardOptions } from 'react-native-chessboardjs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { runGameAnalysis, runPositionAnalysis } from '@/analysisRun'
-import AppButton from '@/components/AppButton'
-import ChoiceButtons, { type Choice } from '@/components/ChoiceButtons'
-import GameAnalysisPanel, { type ClassificationCounts } from '@/components/GameAnalysisPanel'
-import MoveTable from '@/components/MoveTable'
-import PlayerBar from '@/components/PlayerBar'
-import PositionAnalysisPanel from '@/components/PositionAnalysisPanel'
+import { type ClassificationCounts } from '@/components/GameAnalysisPanel'
+import GameBoardColumn, { type BarSide } from '@/components/GameBoardColumn'
+import GameTabs, { type GameTab } from '@/components/GameTabs'
 import {
   ANALYSIS_FROM_MOVE,
   ANALYSIS_THREADS,
@@ -68,6 +73,7 @@ import {
   STOCKFISH_DEEP_ANALYSIS_MULTIPV,
   STOCKFISH_REANALYZE_DEFAULT_DEPTH
 } from '@/constants'
+import { useIsTablet } from '@/deviceLayout'
 import { formatCp } from '@/formatCp'
 import { applyPositionAnalysis, loadGameEvals } from '@/gameEvals'
 import { gameIdFromUrl, gamePositionFens, readGamePlies, type GamePlies } from '@/gamePositions'
@@ -82,20 +88,6 @@ type RouteParams = {
   month: string
   url: string
 }
-
-type GameTab = 'moves' | 'analysis' | 'position'
-
-type BarSide = { username: string; rating: number; score: string }
-
-//
-//  The tabs under the board (PLAN_analysis-start-move L1, PLAN_analysis-board C2); the first is
-//  open when the screen opens
-//
-const GAME_TABS: Choice<GameTab>[] = [
-  { value: 'moves', text: 'Moves' },
-  { value: 'analysis', text: 'Analysis' },
-  { value: 'position', text: 'Position' }
-]
 
 const SCREEN_PADDING = 16
 
@@ -128,13 +120,12 @@ export default function GameReviewScreen() {
   const [saveAnalysisMessage, setSaveAnalysisMessage] = useState('')
   const [positionErrorText, setPositionErrorText] = useState('')
 
-  const [boardAreaHeight, setBoardAreaHeight] = useState<number | null>(null)
-
   const stopRef = useRef(false)
   const stopPositionRef = useRef<(() => void) | null>(null)
   const isPositionStopRequestedRef = useRef(false)
   const insets = useSafeAreaInsets()
   const windowSize = useWindowDimensions()
+  const isTablet = useIsTablet()
 
   const { username, month, url } = useLocalSearchParams<RouteParams>()
   const gameId = gameIdFromUrl(url)
@@ -341,15 +332,6 @@ export default function GameReviewScreen() {
     setIsFlipped(!isFlipped)
   }
 
-  //----------------------------------------------------------------------------------------------
-  //  handleBoardAreaLayout — keeps the height the board area was given (less than the full width
-  //  when the screen is short), so the board can be sized to fit it
-  //  Params:  event — the board area's layout
-  //----------------------------------------------------------------------------------------------
-  function handleBoardAreaLayout(event: LayoutChangeEvent): void {
-    setBoardAreaHeight(Math.floor(event.nativeEvent.layout.height))
-  }
-
   const positionFens = gamePlies === null ? [] : gamePositionFens(gamePlies)
   //
   //  Analysis starts at the position before White's ANALYSIS_FROM_MOVE-th move (S3); a game
@@ -363,7 +345,11 @@ export default function GameReviewScreen() {
   const isWhite = game !== null && game.white.username.toLowerCase() === username
   const ownOrientation = isWhite ? 'white' : 'black'
   const flippedOrientation = isWhite ? 'black' : 'white'
-  const boardOrientation = isFlipped ? flippedOrientation : ownOrientation
+  //
+  //  Flip is a tablet control only: on a phone the player's own side is always at the bottom
+  //
+  const isBoardFlipped = isTablet && isFlipped
+  const boardOrientation = isBoardFlipped ? flippedOrientation : ownOrientation
   const allPlyReviews = gamePlies === null ? [] : buildPlyReviews(gamePlies.plies, gameEvalRows)
   const currentClassification = currentPly === null ? null : (allPlyReviews[currentPly.gev_ply]?.classification ?? null)
   const squareStyles = currentPly === null ? {} : lastMoveSquareStyles(currentPly.from, currentPly.to, currentClassification)
@@ -381,8 +367,8 @@ export default function GameReviewScreen() {
   const pgnHeaders = game === null ? null : parsePgnHeaders(game.pgn)
   const openingText = game === null || pgnHeaders === null ? '' : openingLine(pgnHeaders.openingName, pgnHeaders.eco, game.time_class)
   const barSides = game === null ? null : playerBarSides(game, isWhite)
-  const topSide = barSides === null ? NO_BAR_SIDE : isFlipped ? barSides.own : barSides.opponent
-  const bottomSide = barSides === null ? NO_BAR_SIDE : isFlipped ? barSides.opponent : barSides.own
+  const topSide = barSides === null ? NO_BAR_SIDE : isBoardFlipped ? barSides.own : barSides.opponent
+  const bottomSide = barSides === null ? NO_BAR_SIDE : isBoardFlipped ? barSides.opponent : barSides.own
   const finalRow = gameEvalRows.find(row => row.gev_ply === lastIndex - 1) ?? null
   const infoText = game === null ? '' : gameInfoLine(gameId, game.end_time, normalizeTermination(pgnHeaders?.termination), finalRow?.gev_cp ?? null)
   const moveText = currentPly === null ? 'Start position' : plyLabel(currentPly.gev_ply, currentPly.gev_san)
@@ -390,7 +376,6 @@ export default function GameReviewScreen() {
   const countText = `   Move ${positionIndex} of ${lastIndex < 0 ? 0 : lastIndex}`
   const isBackDisabled = positionIndex <= 0
   const isForwardDisabled = positionIndex >= lastIndex
-  const showHeader = game !== null
   const showBars = barSides !== null
   const positionFen = fen ?? ''
   const showBoard = fen !== null
@@ -417,114 +402,95 @@ export default function GameReviewScreen() {
   const shownSaveMessage = isAnalyzedPosition ? saveAnalysisMessage : ''
   const shownPositionError = isAnalyzedPosition ? positionErrorText : ''
   const showPanel = showBoard && gameId !== null
-  const showMovesTab = showBoard && gameTab === 'moves'
-  const showAnalysisTab = showPanel && gameTab === 'analysis'
-  const showPositionTab = showBoard && gameTab === 'position'
+  //
+  //  The layout (PLAN_phone-test-1-0-11): phone — full-width board, no controls, the opening /
+  //  info lines at the top of the Analysis tab; tablet upright — rs7-chess's full column, the
+  //  board shrinking only to keep the heading plus MOVE_TABLE_MIN_ROWS table rows (the heading
+  //  counted as one row); tablet sideways — the board column on the left, sized to the height,
+  //  the tabs on the right
+  //
+  const isSideways = isTablet && windowSize.width > windowSize.height
+  const isUprightTablet = isTablet && !isSideways
+  const fullWidthSide = windowSize.width - SCREEN_PADDING * 2
+  const maxBoardSide = isSideways ? windowSize.height : fullWidthSide
+  const showGameLinesInTab = !isTablet
+  const tabAreaMinHeight = isUprightTablet ? (MOVE_TABLE_MIN_ROWS + 1) * MOVE_TABLE_ROW_HEIGHT : null
   const screenStyle = [styles.screen, { paddingBottom: SCREEN_PADDING + insets.bottom }]
-  //
-  //  Board sizing (R1): the board area starts at the full width and is the only part that gives
-  //  way when the screen is short; the tab area keeps at least its heading row (counted as one
-  //  row) plus MOVE_TABLE_MIN_ROWS rows. The board is a square of the smaller of the full width
-  //  and the height the board area was given; the player bars and info line take its width
-  //
-  const fullBoardSide = windowSize.width - SCREEN_PADDING * 2
-  const boardSide = boardAreaHeight === null ? fullBoardSide : Math.min(fullBoardSide, boardAreaHeight)
-  const tabAreaMinHeight = (MOVE_TABLE_MIN_ROWS + 1) * MOVE_TABLE_ROW_HEIGHT
-  const boardAreaStyle = [styles.boardArea, { flexBasis: fullBoardSide }]
-  const boardSquareStyle = { width: boardSide, height: boardSide }
-  const boardWidthStyle = [styles.boardWidth, { width: boardSide }]
-  const infoStyle = [styles.info, styles.boardWidth, { width: boardSide }]
-  const tabAreaStyle = [styles.tabArea, { minHeight: tabAreaMinHeight }]
+  const bodyStyle = isSideways ? [styles.body, styles.sidewaysBody] : styles.body
+  const moveTableProps = { plyReviews: allPlyReviews, firstAnalysedPly: firstPositionIndex, currentPly: positionIndex - 1, onSelectPly: handleSelectPly }
+  const analysisProps = showPanel
+    ? {
+        counts,
+        depth,
+        onDepthChange: handleDepthChange,
+        threads,
+        onThreadsChange: handleThreadsChange,
+        savedDepthText,
+        hasResults,
+        isRunning,
+        progress,
+        statusText,
+        resultMessage,
+        errorText,
+        onRun: handleRun,
+        onStop: handleStop,
+        disableRun: isAnalyzing
+      }
+    : null
+  const positionProps = {
+    moveLabel: positionMoveLabel,
+    fen: positionFen,
+    positionPly: positionIndex,
+    depth: positionDepth,
+    onDepthChange: setPositionDepth,
+    numLines: positionLines,
+    onLinesChange: setPositionLines,
+    isAnalyzing,
+    isGameRunning: isRunning,
+    update: shownPositionUpdate,
+    saveMessage: shownSaveMessage,
+    errorText: shownPositionError,
+    onAnalyze: handleAnalyzePosition,
+    onStop: stopPositionAnalysis
+  }
 
   return (
     <View style={screenStyle}>
-      {showHeader && <Text style={styles.opening}>{openingText}</Text>}
       {showMessage && <Text style={styles.message}>{message}</Text>}
 
-      {showBars && (
-        <View style={boardWidthStyle}>
-          <PlayerBar username={topSide.username} rating={topSide.rating} score={topSide.score} place='top' />
-        </View>
-      )}
       {showBoard && (
-        <View style={boardAreaStyle} onLayout={handleBoardAreaLayout}>
-          <View style={boardSquareStyle}>
-            <Chessboard options={boardOptions} />
-          </View>
-        </View>
-      )}
-      {showBars && (
-        <View style={boardWidthStyle}>
-          <PlayerBar username={bottomSide.username} rating={bottomSide.rating} score={bottomSide.score} place='bottom' />
-        </View>
-      )}
-      {showHeader && <Text style={infoStyle}>{infoText}</Text>}
-
-      {showBoard && (
-        <View style={styles.controls}>
-          <View style={styles.buttons}>
-            <AppButton label='⏮' onPress={() => goTo(0)} disabled={isBackDisabled} />
-            <AppButton label='◀' onPress={() => goTo(positionIndex - 1)} disabled={isBackDisabled} />
-            <AppButton label='▶' onPress={() => goTo(positionIndex + 1)} disabled={isForwardDisabled} />
-            <AppButton label='⏭' onPress={() => goTo(lastIndex)} disabled={isForwardDisabled} />
-            <AppButton label='Flip' onPress={handleFlip} />
-          </View>
-          <Text style={styles.move}>
-            {moveText}
-            <Text style={styles.note}>{countText}</Text>
-          </Text>
-          <ChoiceButtons choices={GAME_TABS} chosen={gameTab} onChoose={setGameTab} />
-        </View>
-      )}
-
-      {showBoard && (
-        <View style={tabAreaStyle}>
-          {showMovesTab && (
-            <MoveTable plyReviews={allPlyReviews} firstAnalysedPly={firstPositionIndex} currentPly={positionIndex - 1} onSelectPly={handleSelectPly} />
-          )}
-
-          {showAnalysisTab && (
-            <ScrollView style={styles.tabBox}>
-              <GameAnalysisPanel
-                counts={counts}
-                depth={depth}
-                onDepthChange={handleDepthChange}
-                threads={threads}
-                onThreadsChange={handleThreadsChange}
-                savedDepthText={savedDepthText}
-                hasResults={hasResults}
-                isRunning={isRunning}
-                progress={progress}
-                statusText={statusText}
-                resultMessage={resultMessage}
-                errorText={errorText}
-                onRun={handleRun}
-                onStop={handleStop}
-                disableRun={isAnalyzing}
-              />
-            </ScrollView>
-          )}
-
-          {showPositionTab && (
-            <ScrollView style={styles.tabBox}>
-              <PositionAnalysisPanel
-                moveLabel={positionMoveLabel}
-                fen={positionFen}
-                positionPly={positionIndex}
-                depth={positionDepth}
-                onDepthChange={setPositionDepth}
-                numLines={positionLines}
-                onLinesChange={setPositionLines}
-                isAnalyzing={isAnalyzing}
-                isGameRunning={isRunning}
-                update={shownPositionUpdate}
-                saveMessage={shownSaveMessage}
-                errorText={shownPositionError}
-                onAnalyze={handleAnalyzePosition}
-                onStop={stopPositionAnalysis}
-              />
-            </ScrollView>
-          )}
+        <View style={bodyStyle}>
+          <GameBoardColumn
+            boardOptions={boardOptions}
+            topSide={topSide}
+            bottomSide={bottomSide}
+            showBars={showBars}
+            maxSide={maxBoardSide}
+            fitHeight={isTablet}
+            isFull={isTablet}
+            openingText={openingText}
+            infoText={infoText}
+            moveText={moveText}
+            countText={countText}
+            isBackDisabled={isBackDisabled}
+            isForwardDisabled={isForwardDisabled}
+            onFirst={() => goTo(0)}
+            onBack={() => goTo(positionIndex - 1)}
+            onForward={() => goTo(positionIndex + 1)}
+            onLast={() => goTo(lastIndex)}
+            onFlip={handleFlip}
+          />
+          <GameTabs
+            gameTab={gameTab}
+            onTabChange={setGameTab}
+            minHeight={tabAreaMinHeight}
+            showGameLines={showGameLinesInTab}
+            openingText={openingText}
+            infoText={infoText}
+            moveTableProps={moveTableProps}
+            analysisProps={analysisProps}
+            positionProps={positionProps}
+          />
         </View>
       )}
     </View>
@@ -676,16 +642,8 @@ function plyLabel(gev_ply: number, gev_san: string): string {
 }
 
 const styles = StyleSheet.create({
-  opening: { fontFamily: APP_FONTS.regular, fontSize: 13, color: '#6b7280' },
-  info: { fontFamily: APP_FONTS.regular, fontSize: 12, color: '#6b7280' },
-  note: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
   message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#b91c1c' },
-  move: { fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000' },
   screen: { flex: 1, padding: SCREEN_PADDING, gap: 6 },
-  boardArea: { flexGrow: 0, flexShrink: 1, minHeight: 0, alignItems: 'center' },
-  boardWidth: { alignSelf: 'center' },
-  controls: { gap: 8 },
-  buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  tabArea: { flexGrow: 1, flexShrink: 0, flexBasis: 0 },
-  tabBox: { flex: 1 }
+  body: { flex: 1, gap: 6 },
+  sidewaysBody: { flexDirection: 'row', gap: SCREEN_PADDING }
 })
