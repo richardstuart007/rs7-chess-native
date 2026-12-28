@@ -32,6 +32,8 @@
 //    2026-12-26 — remembered Threads, MultiPV set on every search; runGameAnalysis returns
 //                 rs7-chess's updatedPlies / skippedPlies; runPositionAnalysis added
 //                 (PLAN_analysis-board)
+//    2026-12-29 — runGameAnalysis: onPosition, called with each position just before it is
+//                 searched (the tablet's board follows the run) (PLAN_phone-test-1-0-12 R10)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
@@ -273,6 +275,7 @@ function numberAfter(tokens: string[], keyword: string): number | null {
 //           depth              — the depth to search each position to
 //           onRows             — called after each row is saved, with every row now held
 //           onStatus           — progress text ('Position 12 of 61', 'Starting native engine')
+//           onPosition         — called with a position's index just before it is searched
 //           shouldStop         — polled between positions; true ends the run there
 //  Returns: ending — 'done' when every row from the first position on is held at depth or
 //                    deeper, 'stopped' when shouldStop ended it
@@ -289,6 +292,7 @@ export async function runGameAnalysis({
   depth,
   onRows,
   onStatus,
+  onPosition,
   shouldStop
 }: {
   id: number
@@ -298,10 +302,11 @@ export async function runGameAnalysis({
   depth: number
   onRows: (rows: table_GameEvals[]) => void
   onStatus: (text: string) => void
+  onPosition: (positionIndex: number) => void
   shouldStop: () => boolean
 }): Promise<GameRunResult> {
   const runResult = await oneRunAtATime(() =>
-    analyseGameRows({ id, plies, positionFens, firstPositionIndex, depth, onRows, onStatus, shouldStop })
+    analyseGameRows({ id, plies, positionFens, firstPositionIndex, depth, onRows, onStatus, onPosition, shouldStop })
   )
   return runResult
 }
@@ -320,6 +325,7 @@ async function analyseGameRows({
   depth,
   onRows,
   onStatus,
+  onPosition,
   shouldStop
 }: {
   id: number
@@ -329,6 +335,7 @@ async function analyseGameRows({
   depth: number
   onRows: (rows: table_GameEvals[]) => void
   onStatus: (text: string) => void
+  onPosition: (positionIndex: number) => void
   shouldStop: () => boolean
 }): Promise<GameRunResult> {
   const heldRows = await loadGameEvals(id, plies, positionFens)
@@ -373,6 +380,7 @@ async function analyseGameRows({
       return stoppedResult
     }
     onStatus(`Position ${positionIndex - firstPositionIndex + 1} of ${runCount}`)
+    onPosition(positionIndex)
     const fen = positionFens[positionIndex]
     const readout = await runSearch({ link, setupCommands, fen, depth, onUpdate: ignoreUpdate })
     stockResults[positionIndex] = { result: nativeResult(fen, readout), pv: readout.pv ?? [] }

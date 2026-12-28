@@ -5,9 +5,10 @@
 //    (phone, tablet upright, tablet sideways).
 //
 //    Parameters:
+//      tabs           — the tab row: GAME_TABS (phone) or TABLET_GAME_TABS (tablet: no Moves,
+//                       as the Moves table is always beside the board there)
 //      gameTab        — the open tab
 //      onTabChange    — called with the tab tapped
-//      minHeight      — the least height the tab area keeps (tablet upright), or null
 //      showGameLines  — true (phone): the Analysis tab starts with the opening and game info
 //                       lines, which are not by the board there
 //      openingText / infoText — those lines
@@ -22,6 +23,10 @@
 //  3) CHANGE HISTORY
 //    2026-12-28 — new: split out of game.tsx for the phone / tablet layouts
 //                 (PLAN_phone-test-1-0-11)
+//    2026-12-28 — minHeight prop removed: the upright tablet keeps no tab-area minimum
+//                 (PLAN_phone-test-1-0-12)
+//    2026-12-29 — tabs prop and TABLET_GAME_TABS (Analysis / Position) for the tablet, whose
+//                 Moves table is always shown (PLAN_phone-test-1-0-12 R9)
 //==============================================================================================
 
 import type { ComponentProps } from 'react'
@@ -45,10 +50,16 @@ export const GAME_TABS: Choice<GameTab>[] = [
   { value: 'position', text: 'Position' }
 ]
 
+//
+//  The tablet's tabs (PLAN_phone-test-1-0-12 R9): no Moves, as the Moves table is always beside
+//  the board; the first is open when the screen opens
+//
+export const TABLET_GAME_TABS: Choice<GameTab>[] = GAME_TABS.filter(choice => choice.value !== 'moves')
+
 type Props = {
+  tabs: Choice<GameTab>[]
   gameTab: GameTab
   onTabChange: (gameTab: GameTab) => void
-  minHeight: number | null
   showGameLines: boolean
   openingText: string
   infoText: string
@@ -58,9 +69,8 @@ type Props = {
 }
 
 export default function GameTabs(props: Props) {
-  const { gameTab, onTabChange, minHeight, showGameLines, openingText, infoText, moveTableProps, analysisProps, positionProps } = props
+  const { tabs, gameTab, onTabChange, showGameLines, openingText, infoText, moveTableProps, analysisProps, positionProps } = props
 
-  const tabAreaStyle = minHeight === null ? styles.tabArea : [styles.tabArea, { minHeight }]
   const showMovesTab = gameTab === 'moves'
   const showAnalysisTab = gameTab === 'analysis' && analysisProps !== null
   const showPositionTab = gameTab === 'position'
@@ -68,8 +78,8 @@ export default function GameTabs(props: Props) {
   const showInfo = showGameLines && infoText !== ''
 
   return (
-    <View style={tabAreaStyle}>
-      <ChoiceButtons choices={GAME_TABS} chosen={gameTab} onChoose={onTabChange} />
+    <View style={styles.tabArea}>
+      <ChoiceButtons choices={tabs} chosen={gameTab} onChoose={onTabChange} />
 
       {showMovesTab && <MoveTable {...moveTableProps} />}
 

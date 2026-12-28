@@ -2,12 +2,15 @@
 //  1) DESCRIPTION
 //    GameReviewScreen — "Game review": one game from the Games list on the react-native-chessboardjs
 //    board, in one of three layouts by device (useIsTablet, PLAN_phone-test-1-0-11), each made of
-//    GameBoardColumn (bars, board) and GameTabs (Moves, Analysis, Position):
+//    GameBoardColumn (bars, board), MoveTable and GameTabs:
 //      phone          — full-width board; no controls or move line (moves are tapped in the Moves
-//                       table) and no Flip; the opening and game info lines top the Analysis tab
+//                       table) and no Flip; tabs Moves / Analysis / Position; the opening and
+//                       game info lines top the Analysis tab
 //      tablet upright — rs7-chess's analysis board column (PLAN_analysis-board): opening line,
-//                       bars, board, info line, ⏮ ◀ ▶ ⏭ Flip, move line, then the tabs
-//      tablet sideways — that column on the left, the tabs on the right
+//                       bars, board (at most GAME_BOARD_SIZE, as rs7-chess), eval line, info
+//                       line, ⏮ ◀ ▶ ⏭ Flip, move line; the Moves table always on its right
+//                       (as rs7-chess); the Analysis / Position tabs below
+//      tablet sideways — that column, the Moves table, then the tabs, side by side
 //
 //    Parameters (route params, from the Games list):
 //      username — the active player (lower case)
@@ -20,17 +23,18 @@
 //    (and swaps the player bars). The move just played has its from / to squares coloured
 //    LAST_MOVE_SQUARE_COLOR, its to-square in its badge colour when it is a blunder / mistake /
 //    inaccuracy (as rs7-chess). The board column stays fixed; the tab's content scrolls in the
-//    space left. On an upright tablet that space is never less than the heading row plus
-//    MOVE_TABLE_MIN_ROWS rows (the board shrinks a little if needed); sideways the board is sized
-//    to the height. Moves (MoveTable, tap a move to show it), Analysis (GameAnalysisPanel: Depth
-//    and Threads, both remembered on the phone) and Position (PositionAnalysisPanel: the position
-//    on the board with several engine lines).
+//    space left; sideways the board is sized to the height. Moves (MoveTable, tap a move to show
+//    it), Analysis (GameAnalysisPanel: Depth and Threads, both remembered on the phone) and
+//    Position (PositionAnalysisPanel: the position on the board with several engine lines).
 //    Analysis is kept as rs7-chess's tgev_game_evals rows in analysis/<game id>.json (a v1.0.8
 //    per-position file is converted on open); a run starts at ANALYSIS_FROM_MOVE and skips rows
 //    saved at the chosen depth or deeper. A Position Analysis is saved into the row of the move
 //    into that position when deeper. The game analysis and a Position Analysis never run
 //    together. Leaving the screen stops a game run after the current position and a Position
 //    Analysis at once; moving to another position stops a Position Analysis.
+//    On a tablet the board follows a game run (each position as it is searched, so the Moves
+//    table shows the move into it), and the eval line always shows the board position's eval
+//    ('analysing…' while the run searches it); when the run ends the board stays put.
 //
 //  3) CHANGE HISTORY
 //    2026-12-25 — new: game review proof of concept (PLAN_game-review)
@@ -49,6 +53,12 @@
 //    2026-12-28 — three layouts by device (phone reduced, tablet upright / sideways full), split
 //                 into GameBoardColumn and GameTabs; Flip only on a tablet
 //                 (PLAN_phone-test-1-0-11)
+//    2026-12-28 — the tablet board is never bigger than GAME_BOARD_SIZE (480, as rs7-chess); the
+//                 upright tablet no longer shrinks it to keep MOVE_TABLE_MIN_ROWS rows
+//                 (PLAN_phone-test-1-0-12)
+//    2026-12-29 — tablet: the Moves table always beside the board, tabs Analysis / Position
+//                 only; the board follows a game run; eval line under the board
+//                 (PLAN_phone-test-1-0-12 R9, R10)
 //==============================================================================================
 
 import { useLocalSearchParams } from 'expo-router'
@@ -60,15 +70,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { runGameAnalysis, runPositionAnalysis } from '@/analysisRun'
 import { type ClassificationCounts } from '@/components/GameAnalysisPanel'
 import GameBoardColumn, { type BarSide } from '@/components/GameBoardColumn'
-import GameTabs, { type GameTab } from '@/components/GameTabs'
+import GameTabs, { GAME_TABS, TABLET_GAME_TABS, type GameTab } from '@/components/GameTabs'
+import MoveTable from '@/components/MoveTable'
 import {
   ANALYSIS_FROM_MOVE,
   ANALYSIS_THREADS,
   APP_FONTS,
   CLASSIFICATION_SQUARE_COLORS,
+  EVAL_NEGATIVE_COLOR,
+  EVAL_POSITIVE_COLOR,
+  GAME_BOARD_SIZE,
   LAST_MOVE_SQUARE_COLOR,
-  MOVE_TABLE_MIN_ROWS,
-  MOVE_TABLE_ROW_HEIGHT,
   STOCKFISH_DEEP_ANALYSIS_DEPTH,
   STOCKFISH_DEEP_ANALYSIS_MULTIPV,
   STOCKFISH_REANALYZE_DEFAULT_DEPTH
@@ -108,6 +120,7 @@ export default function GameReviewScreen() {
   const [depth, setDepth] = useState<number>(STOCKFISH_REANALYZE_DEFAULT_DEPTH)
   const [threads, setThreads] = useState<number>(ANALYSIS_THREADS)
   const [isRunning, setIsRunning] = useState(false)
+  const [runPositionIndex, setRunPositionIndex] = useState<number | null>(null)
   const [statusText, setStatusText] = useState('')
   const [resultMessage, setResultMessage] = useState('')
   const [errorText, setErrorText] = useState('')
@@ -203,6 +216,7 @@ export default function GameReviewScreen() {
         depth: runDepth,
         onRows: setGameEvalRows,
         onStatus: setStatusText,
+        onPosition: handleRunPosition,
         shouldStop: () => stopRef.current
       })
       setResultMessage(analysisResultLine(runResult.ending, runResult.updatedPlies, runResult.skippedPlies))
@@ -211,8 +225,20 @@ export default function GameReviewScreen() {
       console.error('Game analysis failed: ' + text)
       setErrorText(text)
     } finally {
+      setRunPositionIndex(null)
       setIsRunning(false)
     }
+  }
+
+  //----------------------------------------------------------------------------------------------
+  //  handleRunPosition — the run is about to search a position: kept for the eval line, and on a
+  //  tablet the board moves to it (R10; a game run and a Position Analysis never run together,
+  //  so none needs stopping)
+  //  Params:  index — the position index being searched
+  //----------------------------------------------------------------------------------------------
+  function handleRunPosition(index: number): void {
+    setRunPositionIndex(index)
+    if (isTablet) setPositionIndex(index)
   }
 
   //----------------------------------------------------------------------------------------------
@@ -403,18 +429,36 @@ export default function GameReviewScreen() {
   const shownPositionError = isAnalyzedPosition ? positionErrorText : ''
   const showPanel = showBoard && gameId !== null
   //
+  //  The tablet's eval line (R10): always the board position's eval — the row of the move into
+  //  it, as the Moves table's Eval — or 'Analysing…' while the run is searching it
+  //
+  const boardPlyReview = positionIndex === 0 ? null : (allPlyReviews[positionIndex - 1] ?? null)
+  const boardCp = boardPlyReview?.gev_cp ?? null
+  const isBoardBeingSearched = isRunning && runPositionIndex === positionIndex
+  const evalText = boardEvalLine(boardCp, boardPlyReview?.gev_depth ?? null, isBoardBeingSearched, depth)
+  const evalColor = boardCp !== null && boardCp < 0 && !isBoardBeingSearched ? EVAL_NEGATIVE_COLOR : EVAL_POSITIVE_COLOR
+  //
   //  The layout (PLAN_phone-test-1-0-11): phone — full-width board, no controls, the opening /
-  //  info lines at the top of the Analysis tab; tablet upright — rs7-chess's full column, the
-  //  board shrinking only to keep the heading plus MOVE_TABLE_MIN_ROWS table rows (the heading
-  //  counted as one row); tablet sideways — the board column on the left, sized to the height,
-  //  the tabs on the right
+  //  info lines at the top of the Analysis tab, the Moves table a tab; tablet upright —
+  //  rs7-chess's full column with the Moves table always on its right, the Analysis / Position
+  //  tabs below; tablet sideways — the board column (sized to the height), the Moves table, then
+  //  the tabs (R9). On a tablet the board is never bigger than GAME_BOARD_SIZE (480, as
+  //  rs7-chess, PLAN_phone-test-1-0-12 R7); the phone's board is full width
   //
   const isSideways = isTablet && windowSize.width > windowSize.height
   const isUprightTablet = isTablet && !isSideways
   const fullWidthSide = windowSize.width - SCREEN_PADDING * 2
-  const maxBoardSide = isSideways ? windowSize.height : fullWidthSide
+  const deviceBoardSide = isSideways ? windowSize.height : fullWidthSide
+  const maxBoardSide = isTablet ? Math.min(GAME_BOARD_SIZE, deviceBoardSide) : deviceBoardSide
   const showGameLinesInTab = !isTablet
-  const tabAreaMinHeight = isUprightTablet ? (MOVE_TABLE_MIN_ROWS + 1) * MOVE_TABLE_ROW_HEIGHT : null
+  const showBoardRow = isUprightTablet
+  const showBoardColumnAlone = !isUprightTablet
+  const showMovesAlone = isSideways
+  const gameTabs = isTablet ? TABLET_GAME_TABS : GAME_TABS
+  //
+  //  The tablet has no Moves tab: it opens on (and keeps) the first of its own tabs
+  //
+  const shownGameTab = isTablet && gameTab === 'moves' ? TABLET_GAME_TABS[0].value : gameTab
   const screenStyle = [styles.screen, { paddingBottom: SCREEN_PADDING + insets.bottom }]
   const bodyStyle = isSideways ? [styles.body, styles.sidewaysBody] : styles.body
   const moveTableProps = { plyReviews: allPlyReviews, firstAnalysedPly: firstPositionIndex, currentPly: positionIndex - 1, onSelectPly: handleSelectPly }
@@ -453,6 +497,38 @@ export default function GameReviewScreen() {
     onAnalyze: handleAnalyzePosition,
     onStop: stopPositionAnalysis
   }
+  //
+  //  The board column and the tablet's Moves table, placed by the layout below
+  //
+  const boardColumn = (
+    <GameBoardColumn
+      boardOptions={boardOptions}
+      topSide={topSide}
+      bottomSide={bottomSide}
+      showBars={showBars}
+      maxSide={maxBoardSide}
+      fitHeight={isSideways}
+      isFull={isTablet}
+      openingText={openingText}
+      infoText={infoText}
+      moveText={moveText}
+      countText={countText}
+      evalText={evalText}
+      evalColor={evalColor}
+      isBackDisabled={isBackDisabled}
+      isForwardDisabled={isForwardDisabled}
+      onFirst={() => goTo(0)}
+      onBack={() => goTo(positionIndex - 1)}
+      onForward={() => goTo(positionIndex + 1)}
+      onLast={() => goTo(lastIndex)}
+      onFlip={handleFlip}
+    />
+  )
+  const movesBox = (
+    <View style={styles.movesBox}>
+      <MoveTable {...moveTableProps} />
+    </View>
+  )
 
   return (
     <View style={screenStyle}>
@@ -460,30 +536,18 @@ export default function GameReviewScreen() {
 
       {showBoard && (
         <View style={bodyStyle}>
-          <GameBoardColumn
-            boardOptions={boardOptions}
-            topSide={topSide}
-            bottomSide={bottomSide}
-            showBars={showBars}
-            maxSide={maxBoardSide}
-            fitHeight={isTablet}
-            isFull={isTablet}
-            openingText={openingText}
-            infoText={infoText}
-            moveText={moveText}
-            countText={countText}
-            isBackDisabled={isBackDisabled}
-            isForwardDisabled={isForwardDisabled}
-            onFirst={() => goTo(0)}
-            onBack={() => goTo(positionIndex - 1)}
-            onForward={() => goTo(positionIndex + 1)}
-            onLast={() => goTo(lastIndex)}
-            onFlip={handleFlip}
-          />
+          {showBoardRow && (
+            <View style={styles.boardRow}>
+              {boardColumn}
+              {movesBox}
+            </View>
+          )}
+          {showBoardColumnAlone && boardColumn}
+          {showMovesAlone && movesBox}
           <GameTabs
-            gameTab={gameTab}
+            tabs={gameTabs}
+            gameTab={shownGameTab}
             onTabChange={setGameTab}
-            minHeight={tabAreaMinHeight}
             showGameLines={showGameLinesInTab}
             openingText={openingText}
             infoText={infoText}
@@ -511,6 +575,25 @@ function lastMoveSquareStyles(from: string, to: string, classification: PlyRevie
     [to]: { backgroundColor: badgeColor ?? LAST_MOVE_SQUARE_COLOR }
   }
   return squareStyles
+}
+
+//----------------------------------------------------------------------------------------------
+//  boardEvalLine — the tablet's eval line under the board (R10), as the Moves table's Eval cell
+//  Params:  gev_cp       — the board position's score (White's side), or null when none
+//           gev_depth    — its depth, or null
+//           isBeingSearched — the run is searching the board position now
+//           runDepth     — the depth the run searches to
+//  Returns: 'Eval: +0.35 (20)', 'Eval: analysing… (depth 20)', or '' when there is none
+//----------------------------------------------------------------------------------------------
+function boardEvalLine(gev_cp: number | null, gev_depth: number | null, isBeingSearched: boolean, runDepth: number): string {
+  if (isBeingSearched) {
+    const searchingLine = `Eval: analysing… (depth ${runDepth})`
+    return searchingLine
+  }
+  if (gev_cp === null) return ''
+  const depthText = gev_depth === null ? '' : ` (${gev_depth})`
+  const line = `Eval: ${formatCp(gev_cp)}${depthText}`
+  return line
 }
 
 //----------------------------------------------------------------------------------------------
@@ -645,5 +728,7 @@ const styles = StyleSheet.create({
   message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#b91c1c' },
   screen: { flex: 1, padding: SCREEN_PADDING, gap: 6 },
   body: { flex: 1, gap: 6 },
-  sidewaysBody: { flexDirection: 'row', gap: SCREEN_PADDING }
+  sidewaysBody: { flexDirection: 'row', gap: SCREEN_PADDING },
+  boardRow: { flexDirection: 'row', gap: SCREEN_PADDING },
+  movesBox: { flex: 1 }
 })

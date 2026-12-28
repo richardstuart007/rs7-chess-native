@@ -14,6 +14,8 @@
 //                          is always maxSide (phone)
 //      isFull            — true (tablet): also the opening / info lines, controls and move line
 //      openingText / infoText / moveText / countText — the tablet's text lines
+//      evalText / evalColor — the tablet's eval line under the board: the board position's eval
+//                          ('' for none) and its colour
 //      isBackDisabled / isForwardDisabled — the controls' disabled states
 //      onFirst / onBack / onForward / onLast / onFlip — the controls
 //
@@ -25,6 +27,7 @@
 //  3) CHANGE HISTORY
 //    2026-12-28 — new: split out of game.tsx for the phone / tablet layouts
 //                 (PLAN_phone-test-1-0-11)
+//    2026-12-29 — eval line under the board on a tablet (PLAN_phone-test-1-0-12 R10)
 //==============================================================================================
 
 import { useState } from 'react'
@@ -49,6 +52,8 @@ type Props = {
   infoText: string
   moveText: string
   countText: string
+  evalText: string
+  evalColor: string
   isBackDisabled: boolean
   isForwardDisabled: boolean
   onFirst: () => void
@@ -71,6 +76,8 @@ export default function GameBoardColumn(props: Props) {
     infoText,
     moveText,
     countText,
+    evalText,
+    evalColor,
     isBackDisabled,
     isForwardDisabled,
     onFirst,
@@ -102,6 +109,8 @@ export default function GameBoardColumn(props: Props) {
   const controlsStyle = [styles.controls, styles.boardWidth, { width: boardSide }]
   const showOpening = isFull && openingText !== ''
   const showInfo = isFull && infoText !== ''
+  const showEval = isFull && evalText !== ''
+  const evalStyle = [styles.eval, styles.boardWidth, { width: boardSide, color: evalColor }]
 
   return (
     <View style={columnStyle}>
@@ -121,6 +130,7 @@ export default function GameBoardColumn(props: Props) {
           <PlayerBar username={bottomSide.username} rating={bottomSide.rating} score={bottomSide.score} place='bottom' />
         </View>
       )}
+      {showEval && <Text style={evalStyle}>{evalText}</Text>}
       {showInfo && <Text style={infoStyle}>{infoText}</Text>}
       {isFull && (
         <View style={controlsStyle}>
@@ -149,6 +159,7 @@ const styles = StyleSheet.create({
   boardWidth: { alignSelf: 'center' },
   opening: { fontFamily: APP_FONTS.regular, fontSize: 13, color: '#6b7280' },
   info: { fontFamily: APP_FONTS.regular, fontSize: 12, color: '#6b7280' },
+  eval: { fontFamily: APP_FONTS.bold, fontSize: 16 },
   controls: { gap: 8 },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   move: { fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000' },

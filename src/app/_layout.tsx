@@ -14,6 +14,9 @@
 //
 //    Copied from rs7-bridgequiz-native's _layout.tsx: app name, provider and screens changed.
 //
+//    app.json lets the app turn ("orientation": "default"); a phone is locked upright here
+//    (expo-screen-orientation), a tablet may turn (useIsTablet).
+//
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test (one screen)
 //    2026-12-24 — bridgequiz's frame: font, AppBar on every screen, PlayerProvider; screens
@@ -21,6 +24,7 @@
 //    2026-12-24 — compare screen (engine compare, PLAN_engine-compare)
 //    2026-12-25 — game screen (Game review); everything inside GestureHandlerRootView, which the
 //                 chessboard's gestures need (PLAN_game-review)
+//    2026-12-29 — a phone is locked upright, a tablet may turn (PLAN_phone-test-1-0-12)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -28,12 +32,15 @@ import { SourceSans3_700Bold } from '@expo-google-fonts/source-sans-3/700Bold'
 import { SourceSans3_700Bold_Italic } from '@expo-google-fonts/source-sans-3/700Bold_Italic'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
+import { lockAsync, OrientationLock, unlockAsync } from 'expo-screen-orientation'
 import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
 import { StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 import AppBar from '@/components/AppBar'
 import { TEST_BUILD } from '@/constants'
+import { useIsTablet } from '@/deviceLayout'
 import { PlayerProvider } from '@/playerContext'
 
 const APP_NAME = TEST_BUILD ? 'rs7 Chess (test)' : 'rs7 Chess'
@@ -46,6 +53,23 @@ export default function RootLayout() {
     SourceSans3_700Bold,
     SourceSans3_700Bold_Italic
   })
+  const isTablet = useIsTablet()
+
+  //
+  //  A phone stays upright; a tablet may turn (its Game review has a sideways layout)
+  //
+  useEffect(() => {
+    async function setOrientation() {
+      try {
+        if (isTablet) await unlockAsync()
+        else await lockAsync(OrientationLock.PORTRAIT_UP)
+      } catch (error) {
+        console.error('Screen orientation not set: ' + (error as Error).message)
+      }
+    }
+    setOrientation()
+  }, [isTablet])
+
   const isWaitingForFonts = !fontsLoaded && fontsError === null
 
   if (isWaitingForFonts) return null

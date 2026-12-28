@@ -80,13 +80,14 @@
 //    EVAL_NEGATIVE_COLOR / EVAL_POSITIVE_COLOR — an Eval cell's score: red-600 below 0,
 //                             gray-900 otherwise (rs7-chess evalColor)
 //    EVAL_DEPTH_COLOR       — the (depth) after a score: rs7-chess's gray-400
-//    MOVE_TABLE_ROW_HEIGHT  — a Moves table row's height (also the board sizing's row height)
+//    MOVE_TABLE_ROW_HEIGHT  — a Moves table row's height
 //    TABLET_MIN_SHORT_SIDE  — a screen whose shorter side is at least this (dp) is a tablet
 //                             (Android's sw600dp); a phone gets the reduced layout
 //    APP_BUTTON_SIZES       — AppButton's padding and font: smaller on a phone, the original
 //                             12 / 14 / 16 on a tablet
-//    MOVE_TABLE_MIN_ROWS    — Moves table rows always kept visible under the board; the board
-//                             gets smaller on a short screen to leave room for them
+//    GAME_BOARD_SIZE        — the tablet's board is never bigger than this (dp): 480, the size
+//                             rs7-chess's game board types inline (ChessBoardView_shared
+//                             boardStyle '480px'); the phone's board is full width
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
@@ -113,6 +114,8 @@
 //                 (PLAN_phone-test-1-0-10)
 //    2026-12-28 — TABLET_MIN_SHORT_SIDE (600) and APP_BUTTON_SIZES added; MOVE_TABLE_MIN_ROWS now
 //                 for the upright tablet only (PLAN_phone-test-1-0-11)
+//    2026-12-28 — GAME_BOARD_SIZE (480) added: the tablet board, as rs7-chess; MOVE_TABLE_MIN_ROWS
+//                 removed (the tablet no longer shrinks the board) (PLAN_phone-test-1-0-12)
 //==============================================================================================
 
 export const ENGINE_TEST_POSITIONS = [
@@ -202,8 +205,8 @@ export const MOVE_UNANALYSED_COLOR = '#374151'
 export const MOVE_ACTIVE_COLOR = '#bbf7d0'
 export const MOVE_ANNOTATION_COLOR = '#3b82f6'
 export const MOVE_TABLE_ROW_HEIGHT = 30
-export const MOVE_TABLE_MIN_ROWS = 6
 export const TABLET_MIN_SHORT_SIDE = 600
+export const GAME_BOARD_SIZE = 480
 export const APP_BUTTON_SIZES = {
   phone: { paddingVertical: 6, paddingHorizontal: 10, fontSize: 14 },
   tablet: { paddingVertical: 12, paddingHorizontal: 14, fontSize: 16 }
