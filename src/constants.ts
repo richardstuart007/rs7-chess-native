@@ -84,7 +84,9 @@
 //    TABLET_MIN_SHORT_SIDE  — a screen whose shorter side is at least this (dp) is a tablet
 //                             (Android's sw600dp); a phone gets the reduced layout
 //    APP_BUTTON_SIZES       — AppButton's padding and font: smaller on a phone, the original
-//                             12 / 14 / 16 on a tablet
+//                             12 / 14 / 16 on a tablet (passed to MyButton's size)
+//    APP_BUTTON_DISABLED_COLOR — grey: a disabled AppButton or player-row button, solid (MyButton's
+//                             disabledBackgroundColor); also the chosen value in ChoiceButtons
 //    GAME_BOARD_SIZE        — the tablet's board is never bigger than this (dp): 480, the size
 //                             rs7-chess's game board types inline (ChessBoardView_shared
 //                             boardStyle '480px'); the phone's board is full width
@@ -121,6 +123,8 @@
 //                 same values (PLAN_use-shared-native)
 //    2026-12-30 — DATABASE_NAME ('rs7chess.db') and SCHEMA_STEPS (empty) added
 //                 (PLAN_use-shared-native)
+//    2026-12-30 — APP_BUTTON_DISABLED_COLOR ('#6b7280', was typed in AppButton and PlayerRow)
+//                 added (PLAN_shared-1-0-5-my-components)
 //==============================================================================================
 
 import type { SchemaStep } from 'rs7-shared-native/structures'
@@ -216,6 +220,7 @@ export const APP_BUTTON_SIZES = {
   phone: { paddingVertical: 6, paddingHorizontal: 10, fontSize: 14 },
   tablet: { paddingVertical: 12, paddingHorizontal: 14, fontSize: 16 }
 } as const
+export const APP_BUTTON_DISABLED_COLOR = '#6b7280'
 export const EVAL_NEGATIVE_COLOR = '#dc2626'
 export const EVAL_POSITIVE_COLOR = '#111827'
 export const EVAL_DEPTH_COLOR = '#9ca3af'

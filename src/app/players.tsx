@@ -13,12 +13,15 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
+//    2026-12-30 — the username box is rs7-shared-native's MyInput (fixed height 36)
+//                 (PLAN_shared-1-0-5-my-components)
 //==============================================================================================
 
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { StyleSheet, Text, TextInput } from 'react-native'
-import ScreenScroll from 'rs7-shared-native/ScreenScroll'
+import { StyleSheet, Text } from 'react-native'
+import { MyInput } from 'rs7-shared-native/MyInput'
+import MyScreenScroll from 'rs7-shared-native/MyScreenScroll'
 
 import AppButton from '@/components/AppButton'
 import PlayerRow, { type PlayerAction } from '@/components/PlayerRow'
@@ -71,7 +74,7 @@ export default function PlayersScreen() {
   const isDownloadDisabled = isDownloading || typedName.trim() === ''
 
   return (
-    <ScreenScroll>
+    <MyScreenScroll>
       <Text style={styles.heading}>Players on this phone</Text>
       {showNoPlayers && <Text style={styles.note}>No players yet. Add one below.</Text>}
       {heldRows.map(heldRow => (
@@ -86,8 +89,8 @@ export default function PlayersScreen() {
 
       <Text style={styles.heading}>Add a player</Text>
       <Text style={styles.note}>Downloads the player&apos;s games from chess.com. Nothing about you is sent.</Text>
-      <TextInput
-        style={styles.input}
+      <MyInput
+        borderColor={SET_BUTTON_COLOR}
         value={typedName}
         onChangeText={setTypedName}
         placeholder='chess.com username'
@@ -98,7 +101,7 @@ export default function PlayersScreen() {
       />
       <AppButton label={downloadLabel} onPress={handleDownload} disabled={isDownloadDisabled} />
       {showMessage && <Text style={styles.message}>{message}</Text>}
-    </ScreenScroll>
+    </MyScreenScroll>
   )
 }
 
@@ -140,16 +143,5 @@ function heldActions(player: HeldPlayer, isActive: boolean, onUse: (username: st
 const styles = StyleSheet.create({
   heading: { fontFamily: APP_FONTS.bold, fontSize: 20, color: '#000000', marginTop: 8 },
   note: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
-  message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#000000' },
-  input: {
-    borderWidth: 2,
-    borderColor: SET_BUTTON_COLOR,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    fontFamily: APP_FONTS.regular,
-    fontSize: 16,
-    color: '#000000'
-  }
+  message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#000000' }
 })

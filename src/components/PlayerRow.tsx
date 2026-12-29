@@ -15,10 +15,13 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
+//    2026-12-30 — the action buttons are AppButtons (rs7-shared-native's MyButton at the app's
+//                 phone / tablet size; was padding 8 / 14) (PLAN_shared-1-0-5-my-components)
 //==============================================================================================
 
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
+import AppButton from '@/components/AppButton'
 import { APP_FONTS, SET_BOX_COLOR, SET_BUTTON_COLOR } from '@/constants'
 
 export type PlayerAction = {
@@ -38,20 +41,14 @@ export default function PlayerRow(props: Props) {
   const { username, detail, isActive, actions } = props
 
   const rowStyle = isActive ? [styles.row, styles.activeRow] : styles.row
-  const buttons = actions.map(action => ({
-    ...action,
-    style: action.disabled ? [styles.button, styles.disabledButton] : styles.button
-  }))
 
   return (
     <View style={rowStyle}>
       <Text style={styles.title}>{username}</Text>
       <Text style={styles.detail}>{detail}</Text>
       <View style={styles.buttons}>
-        {buttons.map(button => (
-          <Pressable key={button.label} onPress={button.onPress} disabled={button.disabled} style={button.style}>
-            <Text style={styles.buttonText}>{button.label}</Text>
-          </Pressable>
+        {actions.map(action => (
+          <AppButton key={action.label} label={action.label} onPress={action.onPress} disabled={action.disabled} />
         ))}
       </View>
     </View>
@@ -70,8 +67,5 @@ const styles = StyleSheet.create({
   activeRow: { backgroundColor: SET_BOX_COLOR },
   title: { fontFamily: APP_FONTS.bold, fontSize: 20, color: '#000000' },
   detail: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
-  buttons: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  button: { backgroundColor: SET_BUTTON_COLOR, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 14 },
-  disabledButton: { backgroundColor: '#6b7280' },
-  buttonText: { color: '#ffffff', fontFamily: APP_FONTS.bold, fontSize: 14 }
+  buttons: { flexDirection: 'row', gap: 8, marginTop: 8 }
 })

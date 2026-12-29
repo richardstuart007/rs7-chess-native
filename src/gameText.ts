@@ -14,7 +14,7 @@
 //    2026-12-25 — new: moved from app/index.tsx for Game review (PLAN_game-review)
 //==============================================================================================
 
-import type { ListRowResult } from 'rs7-shared-native/ListRow'
+import type { MyListRowResult } from 'rs7-shared-native/MyListRow'
 
 import { SCORE_COLOR_FAIR, SCORE_COLOR_GOOD, SCORE_COLOR_POOR } from '@/constants'
 
@@ -49,8 +49,8 @@ export function timeControlText(time_control: string): string {
 //  Params:  result — chess.com's result code for the player's side
 //  Returns: the badge text and colour
 //----------------------------------------------------------------------------------
-export function resultBadge(result: string): ListRowResult {
-  let badge: ListRowResult
+export function resultBadge(result: string): MyListRowResult {
+  let badge: MyListRowResult
   if (result === 'win') badge = { text: 'Win', color: SCORE_COLOR_GOOD }
   else if (DRAW_RESULTS.includes(result)) badge = { text: 'Draw', color: SCORE_COLOR_FAIR }
   else badge = { text: 'Loss', color: SCORE_COLOR_POOR }

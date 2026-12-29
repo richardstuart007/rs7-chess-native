@@ -1,8 +1,8 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    GamesScreen — the app's home screen: the active player in a BlueBox (tap → Player screen),
+//    GamesScreen — the app's home screen: the active player in a MyBlueBox (tap → Player screen),
 //    the month bar (◀ Previous, the month, Next ▶), a line with the number of games and when the
-//    month was downloaded plus Refresh, then the month's games in a ListBox, newest first. At the
+//    month was downloaded plus Refresh, then the month's games in a MyListBox, newest first. At the
 //    bottom the installed app version and links to the engine compare and the engine test.
 //
 //  2) NOTES
@@ -31,10 +31,10 @@ import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { appVersion } from 'rs7-shared-native/appVersion'
-import BlueBox from 'rs7-shared-native/BlueBox'
-import ListBox from 'rs7-shared-native/ListBox'
-import ListRow, { type ListRowResult } from 'rs7-shared-native/ListRow'
-import ScreenScroll from 'rs7-shared-native/ScreenScroll'
+import MyBlueBox from 'rs7-shared-native/MyBlueBox'
+import MyListBox from 'rs7-shared-native/MyListBox'
+import MyListRow, { type MyListRowResult } from 'rs7-shared-native/MyListRow'
+import MyScreenScroll from 'rs7-shared-native/MyScreenScroll'
 
 import AppButton from '@/components/AppButton'
 import { APP_BAR_COLOR, APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
@@ -52,7 +52,7 @@ type GameRowView = {
   key: string
   title: string
   detail: string
-  result: ListRowResult
+  result: MyListRowResult
 }
 
 export default function GamesScreen() {
@@ -181,9 +181,9 @@ export default function GamesScreen() {
   const versionText = `Version ${appVersion()}`
 
   return (
-    <ScreenScroll>
+    <MyScreenScroll>
       <Pressable onPress={openPlayers} accessibilityRole='button'>
-        <BlueBox label='Player:' title={username} buttonLabel='Change' />
+        <MyBlueBox label='Player:' title={username} buttonLabel='Change' />
       </Pressable>
 
       <View style={styles.monthBar}>
@@ -200,11 +200,11 @@ export default function GamesScreen() {
 
       {showNoGames && <Text style={styles.note}>No games this month.</Text>}
       {showGames && (
-        <ListBox borderColor={APP_BAR_COLOR}>
+        <MyListBox borderColor={APP_BAR_COLOR}>
           {gameRows.map(row => (
-            <ListRow key={row.key} title={row.title} detail={row.detail} result={row.result} onPress={() => openGame(row.key)} />
+            <MyListRow key={row.key} title={row.title} detail={row.detail} result={row.result} onPress={() => openGame(row.key)} />
           ))}
-        </ListBox>
+        </MyListBox>
       )}
 
       <View style={styles.footer}>
@@ -218,7 +218,7 @@ export default function GamesScreen() {
           </Text>
         </View>
       </View>
-    </ScreenScroll>
+    </MyScreenScroll>
   )
 }
 

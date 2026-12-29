@@ -2,11 +2,11 @@
 //  1) DESCRIPTION
 //    RootLayout — the app's navigator: a stack of the Games screen (index), the Player screen
 //    and the engine test, inside PlayerProvider (every screen shares the players held and the
-//    active player). Every screen has the same top bar: AppBar, the app name in white on lime
+//    active player). Every screen has the same top bar: MyAppBar, the app name in white on lime
 //    green; in the test build "(test)" follows the name and the bar is dark red.
 //
 //  2) NOTES
-//    AppBar always shows the app name; the screens' own titles below are not shown on a phone.
+//    MyAppBar always shows the app name; the screens' own titles below are not shown on a phone.
 //    The phone's clock / battery icons are white, to read on the bar.
 //
 //    The app's font (APP_FONTS) is bundled. Nothing is drawn until it is loaded; if loading fails
@@ -46,7 +46,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import AppBar from 'rs7-shared-native/AppBar'
+import MyAppBar from 'rs7-shared-native/MyAppBar'
 import { db_start } from 'rs7-shared-native/db_start'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
@@ -129,7 +129,7 @@ export default function RootLayout() {
 function renderAppBar({ back }: { back?: object }) {
   const showBack = back !== undefined
   return (
-    <AppBar
+    <MyAppBar
       title={APP_NAME}
       showBack={showBack}
       isTestBuild={TEST_BUILD}

@@ -21,7 +21,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import ScreenScroll from 'rs7-shared-native/ScreenScroll'
+import MyScreenScroll from 'rs7-shared-native/MyScreenScroll'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
 import AppButton from '@/components/AppButton'
@@ -143,7 +143,7 @@ export default function CompareScreen() {
   const showMessage = message !== ''
 
   return (
-    <ScreenScroll>
+    <MyScreenScroll>
       <Text style={styles.title}>{gameTitle}</Text>
       <Text style={styles.note}>{gameDetail}</Text>
       <Text style={styles.note}>{depthText}</Text>
@@ -187,7 +187,7 @@ export default function CompareScreen() {
           <Text style={styles.markCell}>{row.mark}</Text>
         </View>
       ))}
-    </ScreenScroll>
+    </MyScreenScroll>
   )
 }
 
