@@ -8,17 +8,19 @@
 //      results     — ranked engine lines to display
 //      loading     — true while the first lines are being calculated
 //      positionPly — moves played to reach the position (0 = start), for move numbering
+//      onSelectLine — called with the line tapped
 //
 //  2) NOTES
-//    Lines are not tappable yet: playing a line out on the board is later (P6), so rs7-chess's
-//    "Click a line to explore it on the board" is left out. Shows nothing when there are no
-//    lines and it isn't loading, as rs7-chess.
+//    Tapping a line adds it to the game as a variation and shows its first move, as rs7-chess
+//    ("Click a line …" there, "Tap a line …" here). Shows nothing when there are no lines and it
+//    isn't loading, as rs7-chess.
 //
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: copied from rs7-chess (PLAN_analysis-board C3)
+//    2026-12-30 — lines tappable: onSelectLine (PLAN_move-pieces-analyse-variations A6)
 //==============================================================================================
 
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { ANALYSIS_PROGRESS_COLOR, APP_FONTS, ENGINE_LINE_PLAYED_COLORS, EVAL_NEGATIVE_COLOR, EVAL_POSITIVE_COLOR } from '@/constants'
 import { formatCp } from '@/formatCp'
@@ -28,14 +30,16 @@ type Props = {
   results: MultiPvResult[]
   loading: boolean
   positionPly: number
+  onSelectLine: (line: MultiPvResult) => void
 }
 
 export default function AlternativeLines(props: Props) {
-  const { results, loading, positionPly } = props
+  const { results, loading, positionPly, onSelectLine } = props
 
   const showLines = !loading && results.length > 0
   const rows = results.map(line => ({
     key: String(line.rank),
+    line,
     rowStyle: line.isActualMove ? [styles.line, styles.playedLine] : styles.line,
     rankText: `${line.rank}.`,
     cpText: formatCp(line.cp),
@@ -55,9 +59,10 @@ export default function AlternativeLines(props: Props) {
           <Text style={styles.note}>Calculating alternatives...</Text>
         </View>
       )}
+      {showLines && <Text style={styles.note}>Tap a line to explore it on the board</Text>}
       {showLines &&
         rows.map(row => (
-          <View key={row.key} style={row.rowStyle}>
+          <Pressable key={row.key} style={row.rowStyle} onPress={() => onSelectLine(row.line)} accessibilityRole='button'>
             <Text style={styles.rank}>{row.rankText}</Text>
             <Text style={row.cpStyle}>{row.cpText}</Text>
             <Text style={styles.lineText}>
@@ -65,7 +70,7 @@ export default function AlternativeLines(props: Props) {
               {row.showPlayed && <Text style={styles.played}> (played)</Text>}
               {row.showContinuation && <Text style={styles.continuation}>{row.continuationText}</Text>}
             </Text>
-          </View>
+          </Pressable>
         ))}
     </View>
   )

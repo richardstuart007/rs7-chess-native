@@ -9,6 +9,7 @@
 //      loadGameEvals    — a game's rows, converting and re-saving an old file first
 //      uciLineToSans    — a UCI line as SAN (also Position Analysis's lines)
 //      applyPositionAnalysis — a Position Analysis result into the move's row
+//      mergeGameEvalRows — the rows to show: each move's row or the FEN store, whichever is deeper
 //
 //  2) NOTES
 //    As rs7-chess: gev_cp is the position after the move (White's side); gev_best_move /
@@ -21,15 +22,18 @@
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: Game review stores tgev rows (PLAN_analysis-start-move T3)
 //    2026-12-26 — uciLineToSans exported; applyPositionAnalysis added (PLAN_analysis-board C4)
+//    2026-12-30 — mergeGameEvalRows added; the cp change shared as cpChangeFrom
+//                 (PLAN_move-pieces-analyse-variations B6)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { STOCKFISH_BESTLINE_LENGTH } from '@/constants'
+import { truncateFen } from '@/fen'
 import { bestMoveSan } from '@/moveReview'
 import { readGameEvals, readNativeResults, saveGameEvals } from '@/resultStore'
-import type { GamePly, NativePositionResult, NativeResults, table_GameEvals } from '@/types'
+import type { GamePly, NativePositionResult, NativeResults, PoseEvals, table_GameEvals } from '@/types'
 
 //----------------------------------------------------------------------------------
 //  buildGameEvalRow — one move's tgev_game_evals row
@@ -122,17 +126,59 @@ export function applyPositionAnalysis(
     return unchanged
   }
   const previousCp = rows.find(row => row.gev_ply === gev_ply - 1)?.gev_cp ?? null
-  const isWhiteMove = gev_ply % 2 === 0
   //
-  //  cpChange from the mover's own side (rs7-chess); kept as it was when the position before has
-  //  no score (the first row of a run)
+  //  Kept as it was when the position before has no score (the first row of a run)
   //
-  const recomputedChange = previousCp === null ? null : isWhiteMove ? topLineCp - previousCp : previousCp - topLineCp
-  const gev_cp_change = recomputedChange ?? existing.gev_cp_change ?? null
+  const gev_cp_change = cpChangeFrom(gev_ply, previousCp, topLineCp) ?? existing.gev_cp_change ?? null
   const updatedRow: table_GameEvals = { ...existing, gev_cp: topLineCp, gev_cp_change, gev_depth: depth }
   const updatedRows = rows.map(row => (row.gev_ply === gev_ply ? updatedRow : row))
   const applied = { rows: updatedRows, isUpdated: true }
   return applied
+}
+
+//----------------------------------------------------------------------------------
+//  mergeGameEvalRows — the rows to show (B6, D4): a move whose position is held deeper in the FEN
+//  store than in its own row takes the store's score and depth. For display only, never saved
+//  Params:  rows      — the game's rows
+//           plies     — the game's moves
+//           poseEvals — the FEN store's scores
+//  Returns: the rows, by gev_ply
+//----------------------------------------------------------------------------------
+export function mergeGameEvalRows(rows: table_GameEvals[], plies: GamePly[], poseEvals: PoseEvals): table_GameEvals[] {
+  const rowsByPly = new Map(rows.map(row => [row.gev_ply, row]))
+  const mergedRows: table_GameEvals[] = []
+  let previousCp: number | null = null
+  for (const { gev_ply, gev_san, gev_fen_after } of plies) {
+    const row = rowsByPly.get(gev_ply)
+    const poseEval = poseEvals[truncateFen(gev_fen_after)]
+    const isPoseDeeper = poseEval !== undefined && poseEval.pose_depth > (row?.gev_depth ?? 0)
+    const emptyRow = { gev_ply, gev_san, gev_fen_after, gev_best_move: null, gev_best_move_san: null }
+    const mergedRow: table_GameEvals | undefined = isPoseDeeper
+      ? {
+          ...(row ?? emptyRow),
+          gev_cp: poseEval.pose_cp,
+          gev_depth: poseEval.pose_depth,
+          gev_cp_change: cpChangeFrom(gev_ply, previousCp, poseEval.pose_cp) ?? row?.gev_cp_change ?? null
+        }
+      : row
+    if (mergedRow !== undefined) mergedRows.push(mergedRow)
+    previousCp = mergedRow?.gev_cp ?? null
+  }
+  return mergedRows
+}
+
+//----------------------------------------------------------------------------------
+//  cpChangeFrom — a move's gev_cp_change, from the mover's own side (rs7-chess)
+//  Params:  gev_ply    — the move (White moves on even plies)
+//           previousCp — the score before it, or null
+//           gev_cp     — the score after it
+//  Returns: the change, or null when the score before isn't known
+//----------------------------------------------------------------------------------
+function cpChangeFrom(gev_ply: number, previousCp: number | null, gev_cp: number): number | null {
+  if (previousCp === null) return null
+  const isWhiteMove = gev_ply % 2 === 0
+  const gev_cp_change = isWhiteMove ? gev_cp - previousCp : previousCp - gev_cp
+  return gev_cp_change
 }
 
 //----------------------------------------------------------------------------------

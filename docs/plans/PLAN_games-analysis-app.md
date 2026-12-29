@@ -56,7 +56,7 @@ the rs7-chess export and the rest of the app.)
       failed but the other worked"**. Not diagnosed further: engine (a) works, so (b) is dropped.
 - [x] E-R0f. Remove engine (b) and its leftovers: agreed for build 2 (user, 2026-12-24: "remove
       wasm and other redundancies"), PLAN_engine-test-build-2 item 3.
-- [ ] E-R0g. Test engine (a) without downloading the NNUE networks: `libstockfish-lib.so` is
+- [x] E-R0g. **(done: networks are built in, the download was dropped (build 2))** Test engine (a) without downloading the NNUE networks: `libstockfish-lib.so` is
       ~113 MB, which suggests the networks are built in, so the 112 MB first-Start download may be
       unnecessary. If it analyses at full strength without them, the download code goes (G4).
 - [x] E-R0e. Better test (user, 2026-12-23): "the best test is to compare analysis already done
@@ -81,7 +81,7 @@ the rs7-chess export and the rest of the app.)
       search; app size added.
 - [ ] E-R2. User installs the test APK on the Samsung, switches to airplane mode (after the first
       Start of (a) has downloaded the networks), runs both engines, reports the readouts.
-- [ ] E-R3. Result recorded here; engine chosen (G4) or the project stopped. **First result
+- [x] E-R3. **(done: native engine chosen)** Result recorded here; engine chosen (G4) or the project stopped. **First result
       (user, 2026-12-23): native engine (a) worked on the Samsung, WASM (b) failed.** The project
       goes on with (a). Readout (user, 2026-12-24), middlegame position (Black to move): depth
       20, cp -74, best move f6e4 (…Nxe4), 584 k nodes/s, 5.9 s (reported as "5.9s 5.9s").
@@ -104,22 +104,22 @@ Key: YES = works offline from exported data; WORK = possible, needs a choice/ext
 NO = cannot run offline (stays in rs7-chess).
 
 Part 1: what the phone can do (foundations)
-- [ ] S1. Chess rules (`chess.js`): YES, runs as-is in React Native.
-- [ ] S2. Showing a board: WORK. `react-chessboard` is web-only; needs a native board (package or hand-built).
-- [ ] S3. Making moves on the board (drag / tap): WORK, comes with S2.
+- [x] S1. **(in use)** Chess rules (`chess.js`): YES, runs as-is in React Native.
+- [x] S2. **(done: react-native-chessboardjs)** Showing a board: WORK. `react-chessboard` is web-only; needs a native board (package or hand-built).
+- [x] S3. **(done 2026-12-30: PLAN_move-pieces-analyse-variations)** Making moves on the board (drag / tap): WORK, comes with S2.
 - [x] S4. Stockfish on the phone: **IN the first version** (user, 2026-12-23). See R and G4.
 - [ ] S5. Charts: WORK. `recharts` is web-only; needs an RN chart package or `react-native-svg`.
-- [ ] S6. Data storage on the phone: YES. JSON files are enough for this size.
+- [x] S6. **(done: JSON files, and SQLite for the FEN store)** Data storage on the phone: YES. JSON files are enough for this size.
 - [x] S7. Data refresh: YES. Nothing bundled; the player's file is downloaded at first launch,
       then refreshed on tap.
 
 Part 2: stays in rs7-chess (cannot run offline)
-- [ ] S8. Chess.com game sync for tracked players: NO.
-- [ ] S9. Analysis pipeline jobs (tree, tpos sync, purge, evaluate, cp change, habits, endings, deepen): NO.
-- [ ] S10. Master games sync, historical PGN import, FIDE ratings / master players: NO.
-- [ ] S11. `/owner` pages (pipelines, logs, cache, constants, dataflow): NO, not needed.
-- [ ] S12. Live online look-ups (Chess.com search tab, Lichess masters explorer, chess.com player pages): NO.
-- [ ] S13. Writes back to the database (dismiss habit, saving new Stockfish evals): NO; phone-only versions possible.
+- [x] S8. **(settled: NO)** Chess.com game sync for tracked players: NO.
+- [x] S9. **(settled: NO)** Analysis pipeline jobs (tree, tpos sync, purge, evaluate, cp change, habits, endings, deepen): NO.
+- [x] S10. **(settled: NO)** Master games sync, historical PGN import, FIDE ratings / master players: NO.
+- [x] S11. **(settled: NO)** `/owner` pages (pipelines, logs, cache, constants, dataflow): NO, not needed.
+- [x] S12. **(settled: NO)** Live online look-ups (Chess.com search tab, Lichess masters explorer, chess.com player pages): NO.
+- [x] S13. **(settled: no external database; saved on the phone)** Writes back to the database (dismiss habit, saving new Stockfish evals): NO; phone-only versions possible.
 
 Part 3: user features (offline from exported data)
 - [x] S14. Habits trainer: **LATER** (user, 2026-12-23: start without habits).
@@ -127,9 +127,9 @@ Part 3: user features (offline from exported data)
 - [x] S16. Position detail: **LATER** (built on habits / position-tree data).
 - [x] S17. Games list: **IN** (the exported games; which filters, if any: G8).
 - [x] S18. Game review: **IN** (board + move list for one game).
-- [ ] S19. Analyse a game with Stockfish on the phone: **IN** in principle; what exactly it shows: G6/G7.
-- [ ] S20. Alternative lines (Stockfish multi-PV): in or later?
-- [ ] S21. Exploring variations off the game line: in or later?
+- [x] S19. **(done: Game Analysis)** Analyse a game with Stockfish on the phone: **IN** in principle; what exactly it shows: G6/G7.
+- [x] S20. **(done: Position Analysis lines)** Alternative lines (Stockfish multi-PV): in or later?
+- [x] S21. **(done 2026-12-30: PLAN_move-pieces-analyse-variations)** Exploring variations off the game line: in or later?
 - [ ] S22. Rating graph: later? (needs S5)
 - [ ] S23. Openings chart: later? (needs S5)
 - [ ] S24. Endings chart: later? (needs S5)
@@ -140,7 +140,7 @@ Part 3: user features (offline from exported data)
 - [ ] S29. Global filters (time class, date from, opening, ECO): see G8.
 
 Part 4: app frame (from rs7-bridgequiz-native)
-- [ ] S30. Update banner (checks GitHub for a newer APK; online, optional): YES, as in bridgequiz.
+- [x] S30. **(done 2026-12-30: update banner and Update screen)** Update banner (checks GitHub for a newer APK; online, optional): YES, as in bridgequiz.
 - [ ] S31. Platforms: Android only to start, iOS later?
 - [x] S32. No web version. Android builds only on GitHub Actions, never on Expo's servers.
 
@@ -149,9 +149,9 @@ Part 4: app frame (from rs7-bridgequiz-native)
       2026-12-23). The count is decided in rs7-chess's export (maybe around 1,000). The app must
       cope with files of that size.
 - [x] G2. Which games: **decided by rs7-chess's export, not the app** (user, 2026-12-23).
-- [ ] G3. Evaluations: leaning towards **the phone doing all evaluations** (user, 2026-12-23,
+- [x] G3. **(settled by D: the phone does all evaluations)** Evaluations: leaning towards **the phone doing all evaluations** (user, 2026-12-23,
       "probably"), so `tgev_game_evals` would not be exported. Not final.
-- [ ] G4. Engine: chosen by the engine test (E-R3). Also to decide for route (a): how the ~112 MB
+- [x] G4. **(settled: native engine, networks built in)** Engine: chosen by the engine test (E-R3). Also to decide for route (a): how the ~112 MB
       of NNUE networks reach the phone in the real app (bundled vs first-launch download).
 - [x] G5. **Depth is user-controlled** (user, 2026-12-23). Still to agree: min / max / default
       depth values (no value assumed), and when analysis runs (whole game on opening it, or
@@ -163,7 +163,7 @@ Part 4: app frame (from rs7-bridgequiz-native)
       isn't re-analysed. To decide: what happens when a game is re-analysed at a different depth
       (replace, or keep the deeper).
 - [ ] G8. Games list: which fields per row, sort order, any filters.
-- [ ] G9. Export file format: tables in JSON form like bridgequiz contract v3, DB column names
+- [x] G9. **(dropped: no export file)** Export file format: tables in JSON form like bridgequiz contract v3, DB column names
       kept (`gd_*`, and `gev_*` if G3 says yes). Exact column list to agree.
 - [x] G10. Chessboard: a community React Native chessboard package vs hand-built on
       `react-native-svg` + gesture handler. Both presented with tradeoffs; the user chooses.
@@ -171,6 +171,8 @@ Part 4: app frame (from rs7-bridgequiz-native)
       default 16), G6 and G7 are planned in PLAN_game-review.
       **Board proof of concept done (PLAN_game-review, archived, v1.0.7).** Deferred from it
       (user, 2026-12-25, "proof of concept mode"), still to do on Game review:
+      (Status 2026-12-30: all done except the eval bar, whose place on the screen is to be decided,
+      and the best move in text on a phone, which has no eval line.)
       - Analysis panel: depth buttons 12 / 16 / 20 / 24 (default 16; chosen = grey button),
         Analyse / Stop, progress, "saved at depth" (runAnalysis folder 'analysis' and
         moveReview.ts are already built).
@@ -181,7 +183,7 @@ Part 4: app frame (from rs7-bridgequiz-native)
       - formatCp copied exactly from rs7-chess (mate only at |cp| ≥ 10000).
 - [x] G11. App identity: settled in the engine test (repo `richardstuart007/rs7-chess-native`,
       "rs7 Chess", `com.richardstuart007.rs7chessnative`, scheme `rs7chessnative`, `rs7Chess.apk`).
-- [ ] G12. What is copied from rs7-bridgequiz-native (app frame, `AppBar`, `ScreenScroll`,
+- [x] G12. **(done through rs7-shared-native; the release script is not needed, #nativebuild prod does it)** What is copied from rs7-bridgequiz-native (app frame, `AppBar`, `ScreenScroll`,
       `ListRow`/`ListBox`, set download/store/check code, update banner, release script).
       Written as an old → new table first (minimal-diff copy), agreed before coding.
 
@@ -190,9 +192,9 @@ G3 (`tgev_game_evals` is not available from chess.com: the phone does all evalua
 export file: see D3), S7/S8 (chess.com download now happens on the phone, online, on tap).
 
 ### B. rs7-chess side — **dropped (2026-12-23): no rs7-chess export, no R2**
-- [ ] B1. Once G1–G3 and G9 are agreed, hand over the export spec: an `/owner` export page in
+- [x] B1. **(dropped 2026-12-23)** Once G1–G3 and G9 are agreed, hand over the export spec: an `/owner` export page in
       rs7-chess writing one file per player plus the list file.
-- [ ] B2. User uploads the exported files to R2 (base URL to agree; same bucket as the bridge apps?).
+- [x] B2. **(dropped 2026-12-23)** User uploads the exported files to R2 (base URL to agree; same bucket as the bridge apps?).
 
 ### C. This project
 - [x] C1. `.claude/CLAUDE.md` created 2026-12-23.
@@ -200,13 +202,13 @@ export file: see D3), S7/S8 (chess.com download now happens on the phone, online
 - [x] C3. Expo app scaffolded (SDK 58, RN 0.88): done in the engine test.
 - [x] C3b. VS Code settings and the `.npmrc` build fix: moved to PLAN_first-build-fixes
       (2026-12-23), so they are committed and archived on their own.
-- [ ] C4. Copy the agreed parts from rs7-bridgequiz-native (G12 table).
-- [ ] C5. First-launch flow: pick a player (D1), download their games from chess.com (D2, D4),
+- [x] C4. **(done, see G12)** Copy the agreed parts from rs7-bridgequiz-native (G12 table).
+- [x] C5. **(done: PLAN_chesscom-download)** First-launch flow: pick a player (D1), download their games from chess.com (D2, D4),
       store them on the phone, plus runtime checks on what chess.com returns.
-- [ ] C7. Screens (each page design agreed before coding, as in bridgequiz): games list → game
+- [x] C7. **(done: games list, game review; engine test moved aside)** Screens (each page design agreed before coding, as in bridgequiz): games list → game
       review with analysis. The engine test screen is replaced or moved aside.
-- [ ] C8. Refresh (re-download the active player's file) and change player, only on tap.
-- [ ] C9. `npx tsc --noEmit` clean.
+- [x] C8. **(done: PLAN_chesscom-download)** Refresh (re-download the active player's file) and change player, only on tap.
+- [x] C9. **(clean 2026-12-30)** `npx tsc --noEmit` clean.
 - [x] C10. Android build workflow: copied in the engine test. Release script still to copy (G12).
 
 ### Later (not in this plan)
@@ -218,3 +220,22 @@ export file: see D3), S7/S8 (chess.com download now happens on the phone, online
 - Charts: rating graph, openings, endings.
 
 ## Changes
+### src/app/update.tsx (new), src/app/index.tsx, src/app/_layout.tsx
+- S30: update banner on the Games screen when a newer live release exists (live Android app only),
+  opening an Update screen copied from rs7-bridgequiz-native.
+### src/app/game.tsx
+- G10: green arrow for the engine's best move in the position on the board; the tablet's eval line
+  adds "Best: Nf3" when the move just played wasn't the engine's choice.
+### src/constants.ts
+- ANDROID_APK_URL, GITHUB_LATEST_RELEASE_URL, BEST_MOVE_ARROW_COLOR.
+
+Still open, each needing a decision from the user: S5, S22–S24 (charts), S25, S26, S29 / G8
+(filters), S31 (iOS), G6 (eval bar / graph). E-R1 and E-R2 are tests on the phone.
+
+## Testing
+- [ ] Open an analysed game: a green arrow shows the engine's best move on the board, on phone and
+      tablet, and changes as you step through the moves.
+- [ ] Tablet: at a blunder or mistake the eval line ends with "Best: ..." and the better move.
+- [ ] Live app, once a newer release exists: the blue update banner shows on the Games screen, and
+      tapping it opens the Update screen, whose button starts the download. The test build shows
+      no banner.

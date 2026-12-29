@@ -16,8 +16,11 @@
 //      openingText / infoText / moveText / countText — the tablet's text lines
 //      evalText / evalColor — the tablet's eval line under the board: the board position's eval
 //                          ('' for none) and its colour
-//      isBackDisabled / isForwardDisabled — the controls' disabled states
+//      showVariation     — the board is off the game's own moves: the "Variation" label and Return
+//                          to main line are shown (phone and tablet)
+//      isBackDisabled / isForwardDisabled / isLastDisabled — the controls' disabled states
 //      onFirst / onBack / onForward / onLast / onFlip — the controls
+//      onReturnToMainLine — Return to main line
 //
 //  2) NOTES
 //    With fitHeight the board area starts at maxSide and is the only part that shrinks; its
@@ -28,6 +31,8 @@
 //    2026-12-28 — new: split out of game.tsx for the phone / tablet layouts
 //                 (PLAN_phone-test-1-0-11)
 //    2026-12-29 — eval line under the board on a tablet (PLAN_phone-test-1-0-12 R10)
+//    2026-12-30 — "Variation" and Return to main line, as rs7-chess; ⏭ has its own disabled
+//                 state (PLAN_move-pieces-analyse-variations A4)
 //==============================================================================================
 
 import { useState } from 'react'
@@ -36,7 +41,7 @@ import { Chessboard, type ChessboardOptions } from 'react-native-chessboardjs'
 
 import AppButton from '@/components/AppButton'
 import PlayerBar from '@/components/PlayerBar'
-import { APP_FONTS } from '@/constants'
+import { APP_FONTS, VARIATION_COLORS } from '@/constants'
 
 export type BarSide = { username: string; rating: number; score: string }
 
@@ -54,13 +59,16 @@ type Props = {
   countText: string
   evalText: string
   evalColor: string
+  showVariation: boolean
   isBackDisabled: boolean
   isForwardDisabled: boolean
+  isLastDisabled: boolean
   onFirst: () => void
   onBack: () => void
   onForward: () => void
   onLast: () => void
   onFlip: () => void
+  onReturnToMainLine: () => void
 }
 
 export default function GameBoardColumn(props: Props) {
@@ -78,13 +86,16 @@ export default function GameBoardColumn(props: Props) {
     countText,
     evalText,
     evalColor,
+    showVariation,
     isBackDisabled,
     isForwardDisabled,
+    isLastDisabled,
     onFirst,
     onBack,
     onForward,
     onLast,
-    onFlip
+    onFlip,
+    onReturnToMainLine
   } = props
   const [boardAreaHeight, setBoardAreaHeight] = useState<number | null>(null)
 
@@ -106,6 +117,7 @@ export default function GameBoardColumn(props: Props) {
   const boardWidthStyle = [styles.boardWidth, { width: boardSide }]
   const openingStyle = [styles.opening, styles.boardWidth, { width: boardSide }]
   const infoStyle = [styles.info, styles.boardWidth, { width: boardSide }]
+  const variationStyle = [styles.variation, styles.boardWidth, { width: boardSide }]
   const controlsStyle = [styles.controls, styles.boardWidth, { width: boardSide }]
   const showOpening = isFull && openingText !== ''
   const showInfo = isFull && infoText !== ''
@@ -132,13 +144,19 @@ export default function GameBoardColumn(props: Props) {
       )}
       {showEval && <Text style={evalStyle}>{evalText}</Text>}
       {showInfo && <Text style={infoStyle}>{infoText}</Text>}
+      {showVariation && (
+        <View style={variationStyle}>
+          <Text style={styles.variationLabel}>Variation</Text>
+          <AppButton label='Return to main line' onPress={onReturnToMainLine} />
+        </View>
+      )}
       {isFull && (
         <View style={controlsStyle}>
           <View style={styles.buttons}>
             <AppButton label='⏮' onPress={onFirst} disabled={isBackDisabled} />
             <AppButton label='◀' onPress={onBack} disabled={isBackDisabled} />
             <AppButton label='▶' onPress={onForward} disabled={isForwardDisabled} />
-            <AppButton label='⏭' onPress={onLast} disabled={isForwardDisabled} />
+            <AppButton label='⏭' onPress={onLast} disabled={isLastDisabled} />
             <AppButton label='Flip' onPress={onFlip} />
           </View>
           <Text style={styles.move}>
@@ -160,6 +178,8 @@ const styles = StyleSheet.create({
   opening: { fontFamily: APP_FONTS.regular, fontSize: 13, color: '#6b7280' },
   info: { fontFamily: APP_FONTS.regular, fontSize: 12, color: '#6b7280' },
   eval: { fontFamily: APP_FONTS.bold, fontSize: 16 },
+  variation: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  variationLabel: { fontFamily: APP_FONTS.bold, fontSize: 14, color: VARIATION_COLORS.text },
   controls: { gap: 8 },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   move: { fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000' },

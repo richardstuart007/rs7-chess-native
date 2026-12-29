@@ -34,6 +34,7 @@
 //    2026-12-30 — the database is started (db_start) before the first screen; owner screen,
 //                 opened by a long press on the app name; orientation failure logged with
 //                 write_logging (PLAN_use-shared-native)
+//    2026-12-30 — update screen (PLAN_games-analysis-app S30)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -116,6 +117,7 @@ export default function RootLayout() {
           <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
           <Stack.Screen name='game' options={{ title: 'Game review' }} />
           <Stack.Screen name='owner' options={{ title: 'Owner' }} />
+          <Stack.Screen name='update' options={{ title: 'Update rs7 Chess' }} />
         </Stack>
       </PlayerProvider>
     </GestureHandlerRootView>

@@ -19,6 +19,10 @@
 //    to move, and a mate in n becomes ±(MATE_CP − n), as rs7-chess stores it. Work held at the
 //    chosen depth or deeper is skipped (R8), so a stopped run carries on where it left off.
 //
+//    Game review's run also uses the FEN store (chessdb.ts): a position held there, or in the
+//    game's own rows, at the chosen depth or deeper is not searched again, and every position
+//    searched is saved there.
+//
 //    The phone has one engine: a run started while another is still on its last position waits
 //    for it to end first (e.g. leaving one game and opening another straight away).
 //
@@ -34,13 +38,17 @@
 //                 (PLAN_analysis-board)
 //    2026-12-29 — runGameAnalysis: onPosition, called with each position just before it is
 //                 searched (the tablet's board follows the run) (PLAN_phone-test-1-0-12 R10)
+//    2026-12-30 — runGameAnalysis reads and fills the FEN store
+//                 (PLAN_move-pieces-analyse-variations B5)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
+import { getPositionEvaluationsBulk, upgradePositionEvaluation } from '@/chessdb'
 import { ANALYSIS_HASH_MB, MATE_CP, STOCKFISH_MIN_LINE_DEPTH } from '@/constants'
 import { openNativeEngine } from '@/engineNative'
+import { truncateFen } from '@/fen'
 import { buildGameEvalRow, loadGameEvals, uciLineToSans } from '@/gameEvals'
 import { readAnalysisChoices } from '@/gameStore'
 import { readNativeResults, saveGameEvals, saveNativeResult } from '@/resultStore'
@@ -346,8 +354,10 @@ async function analyseGameRows({
 }): Promise<GameRunResult> {
   const heldRows = await loadGameEvals(id, plies, positionFens)
   const rowsByPly = new Map(heldRows.map(row => [row.gev_ply, row]))
+  const poseEvals = await getPositionEvaluationsBulk(positionFens)
   //
-  //  This run's own search results, by position index, with each position's main line
+  //  This run's results, by position index, with each position's main line ([] when the
+  //  position was held and not searched, as rs7-chess)
   //
   const stockResults: Record<number, { result: NativePositionResult; pv: string[] }> = {}
   const link = await openNativeEngine(onStatus)
@@ -364,6 +374,33 @@ async function analyseGameRows({
     const row = rowsByPly.get(gev_ply)
     const isDone = row !== undefined && row.gev_depth !== null && row.gev_depth >= depth
     return isDone
+  }
+
+  //------------------------------------------------------------------------------
+  //  heldResult — a position's result already held at the chosen depth or deeper: the deeper of
+  //  the FEN store and the game's own rows (rs7-chess getFenEvalsForSkipCheck)
+  //  Params:  positionIndex — the position
+  //  Returns: the result, or null when the position must be searched
+  //------------------------------------------------------------------------------
+  function heldResult(positionIndex: number): NativePositionResult | null {
+    const fen = positionFens[positionIndex]
+    const poseEval = poseEvals[truncateFen(fen)]
+    const row = rowsByPly.get(positionIndex - 1)
+    const pose_depth = poseEval?.pose_depth ?? 0
+    const gev_depth = row?.gev_depth ?? 0
+    if (poseEval !== undefined && pose_depth >= depth && pose_depth >= gev_depth) {
+      const poseResult = { fen, cp: poseEval.pose_cp, best_move: poseEval.pose_best_move, depth: pose_depth, nps: null, time_ms: 0 }
+      return poseResult
+    }
+    //
+    //  A row holds the score after its move; the best move there is in the next move's row.
+    //  Without it the position is searched, so the next row doesn't lose its best move
+    //
+    const best_move = rowsByPly.get(positionIndex)?.gev_best_move ?? null
+    const isBestMoveKnown = best_move !== null || positionIndex > lastPly
+    if (row === undefined || row.gev_cp === null || gev_depth < depth || !isBestMoveKnown) return null
+    const rowResult = { fen, cp: row.gev_cp, best_move, depth: gev_depth, nps: null, time_ms: 0 }
+    return rowResult
   }
 
   //
@@ -385,11 +422,18 @@ async function analyseGameRows({
       const stoppedResult: GameRunResult = { ending: 'stopped', updatedPlies, skippedPlies }
       return stoppedResult
     }
-    onStatus(`Position ${positionIndex - firstPositionIndex + 1} of ${runCount}`)
-    onPosition(positionIndex)
-    const fen = positionFens[positionIndex]
-    const readout = await runSearch({ link, setupCommands, fen, depth, onUpdate: ignoreUpdate })
-    stockResults[positionIndex] = { result: nativeResult(fen, readout), pv: readout.pv ?? [] }
+    const held = heldResult(positionIndex)
+    if (held !== null) {
+      stockResults[positionIndex] = { result: held, pv: [] }
+    } else {
+      onStatus(`Position ${positionIndex - firstPositionIndex + 1} of ${runCount}`)
+      onPosition(positionIndex)
+      const fen = positionFens[positionIndex]
+      const readout = await runSearch({ link, setupCommands, fen, depth, onUpdate: ignoreUpdate })
+      const result = nativeResult(fen, readout)
+      stockResults[positionIndex] = { result, pv: readout.pv ?? [] }
+      await upgradePositionEvaluation({ fen, pose_cp: result.cp, pose_best_move: result.best_move, pose_depth: result.depth })
+    }
 
     const gev_ply = positionIndex - 1
     if (gev_ply < 0 || isRowDone(gev_ply)) continue

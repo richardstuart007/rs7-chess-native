@@ -4,10 +4,10 @@
 move pieces and analyse variations, tablet and phone
 
 ## Request
-- [ ] V1. (user, 2026-12-29) Move pieces on the board and analyse the variations, on the tablet
+- [x] V1. (user, 2026-12-29) Move pieces on the board and analyse the variations, on the tablet
       and the phone: "to analyse a position i need to go through the recommended lines of play
       and also anayse those positions."
-- [ ] V2. (user, 2026-12-29) "I think that the web version also saves the FEN evaluation for any
+- [x] V2. (user, 2026-12-29) "I think that the web version also saves the FEN evaluation for any
       analysed position, so it does not need to re-analyse. Is this possible and is it
       desireable?"
 
@@ -115,46 +115,89 @@ move pieces and analyse variations, tablet and phone
   move, castling, en passant; halfmove and fullmove dropped).
 
 ## Plan
-Draft (2026-12-29), not agreed. Part A needs nothing from rs7-shared-native and can be coded
+Agreed and coded 2026-12-30 (user: "let us code this"). Part A needs nothing from rs7-shared-native and can be coded
 now; Part B waits for rs7-shared-native Part 2 (SQLite table_* functions).
 
 Part A — move pieces and variations (phone and tablet)
-- [ ] A1. New src/analysisTree.ts copied from rs7-chess's: MoveNode, AnalysisTree, buildTree,
+- [x] A1. New src/analysisTree.ts copied from rs7-chess's: MoveNode, AnalysisTree, buildTree,
       addBranch, addPvBranch, getPath, replayToNode, findMainLineAncestor, isOnMainLine,
       getMainLineIndex, getMoveNumberAndColor, getCurrentMoveLabel. Not copied:
       collectNodesFromMove (masters only). MoveNode.evaluation holds the app's own type for a
       main-line move (see decision 1).
-- [ ] A2. game.tsx: the board position becomes the tree + currentNode (as rs7-chess's goToNode)
+- [x] A2. game.tsx: the board position becomes the tree + currentNode (as rs7-chess's goToNode)
       in place of positionIndex: ◀ parent, ▶ first child, ⏮ start, ⏭ last main-line move.
       Where code needs a main-line index (Analyse game, the move's tgev row) it is
       getMainLineIndex, or none for a variation.
-- [ ] A3. Dragging: board option to drag pieces; handlePieceDrop copied (chess.js move, a pawn
+- [x] A3. Dragging: board option to drag pieces; handlePieceDrop copied (chess.js move, a pawn
       to the last rank becomes a queen, addBranch under the board's node, go to it).
-- [ ] A4. "Variation" shown when the board is off the main line (rs7-chess's label), in the
+- [x] A4. "Variation" shown when the board is off the main line (rs7-chess's label), in the
       board column.
-- [ ] A5. MoveTable shows variations as MoveTree_shared: an indented line of moves under the
+- [x] A5. MoveTable shows variations as MoveTree_shared: an indented line of moves under the
       row they branch from, blue, tap to go there; first children only.
-- [ ] A6. Engine lines tappable (rs7-chess handleSelectPvLine): a tap adds the line with
+- [x] A6. Engine lines tappable (rs7-chess handleSelectPvLine): a tap adds the line with
       addPvBranch and goes to its first move.
-- [ ] A7. Analyze Position works on whatever is on the board. On a main-line move it saves into
+- [x] A7. Analyze Position works on whatever is on the board. On a main-line move it saves into
       the move's tgev row as now; on a variation nothing is saved until Part B.
-- [ ] A8. Eval line under the board: main-line move as now; a variation move blank until Part B.
+- [x] A8. Eval line under the board: main-line move as now; a variation move blank until Part B.
 
 Part B — the FEN store (after rs7-shared-native Part 2)
-- [ ] B1. User installs rs7-shared-native and expo-sqlite (commands given then).
-- [ ] B2. Tables, through rs7-shared-native's schema runner: tpos_positions (pos_id, pos_fen
+- [x] B1. User installs rs7-shared-native and expo-sqlite (commands given then).
+- [x] B2. Tables, through rs7-shared-native's schema runner: tpos_positions (pos_id, pos_fen
       4-field FEN, unique; pos_reached, pos_color, pos_move_num) and tpose_positions_eval
       (pose_pos_id, pose_cp, pose_depth, pose_best_move). truncateFen copied from rs7-chess.
-- [ ] B3. upgradePositionEvaluation copied from rs7-chess (create the position if missing;
+- [x] B3. upgradePositionEvaluation copied from rs7-chess (create the position if missing;
       write only when deeper; force for the analysed position itself), without the cascade
       into other games' tgev rows (D4).
-- [ ] B4. Analyze Position saves as persistAnalysisLines: the analysed position (top line) and
+- [x] B4. Analyze Position saves as persistAnalysisLines: the analysed position (top line) and
       each line's resulting position; message "Updated N of M positions" as rs7-chess. A
       main-line move's tgev row is still updated as now.
-- [ ] B5. Analyse game: a position held in the FEN store (or the game's tgev row) at the chosen
+- [x] B5. Analyse game: a position held in the FEN store (or the game's tgev row) at the chosen
       depth or deeper is not searched again (rs7-chess's deepest-of-tpose-or-tgev check);
       every position searched is written to the FEN store.
-- [ ] B6. Shown evals (eval line, Moves table, variation moves) are the deeper of the game's
+- [x] B6. Shown evals (eval line, Moves table, variation moves) are the deeper of the game's
       tgev row and the FEN store (D4); variation moves from the FEN store.
 
 ## Changes
+### src/analysisTree.ts (new)
+- rs7-chess's move tree. Differences: a node holds no evaluation (scores are read from the tgev
+  rows and the FEN store when drawn, so there is one source); addPvBranch returns all the line's
+  nodes; replayToNode not copied (each node has its full FEN).
+### src/fen.ts (new)
+- truncateFen, copied.
+### src/chessdb.ts (new)
+- The FEN store: getPositionEvaluationsBulk, upgradePositionEvaluation, persistAnalysisLines.
+  As rs7-chess, positions before move 4 are not kept, and Analyze Position always replaces the
+  analysed position's own score (force), even with a shallower one: raised with the user.
+### src/constants.ts, src/types.ts
+- SCHEMA_STEPS 1 (tpos_positions) and 2 (tpose_positions_eval); MIN_ANALYSIS_MOVE_Player = 4
+  (rs7-chess's name and value); VARIATION_COLORS; types PoseEval, PoseEvals. rs7-chess's two
+  extra indexes on tpos_positions are left out: nothing on the phone searches by them.
+### src/analysisRun.ts
+- Analyse game skips a position held at the depth in the FEN store or the game's rows, and saves
+  each position searched. A row's position is used only when its best move is known.
+### src/gameEvals.ts
+- mergeGameEvalRows: the deeper of the row and the FEN store, for display only.
+### src/app/game.tsx
+- The board position is a tree node; dragging, engine lines, Return to main line, variation evals.
+- Move labels as rs7-chess ("12.Nf3", was "12. Nf3").
+### src/components
+- MoveTable: variation lines (also after the game's last move, which rs7-chess doesn't list).
+- AlternativeLines, PositionAnalysisPanel: lines tappable. GameBoardColumn: "Variation" and
+  Return to main line (rs7-chess's button, not named in A4), own disabled state for the last button.
+
+Checked on the PC: `npx tsc --noEmit` clean; a script ran the tree, the tables and a game run
+against a real SQLite database with a stand-in engine. Not yet run on a phone or tablet.
+
+## Testing
+- [ ] Open a game and drag a piece to a legal square: the board shows it, "Variation" appears under
+      the board and the move is listed, indented and blue, in the Moves table.
+- [ ] Drag to an illegal square: the piece goes back.
+- [ ] Return to main line goes back to the game's move the variation started from.
+- [ ] Position tab: Analyze Position, then tap an engine line: its first move is shown and the
+      whole line is in the Moves table.
+- [ ] Analyze a variation position: "Updated N of M positions" shows and its score appears beside
+      the move. Leave the game, reopen it, play the same move: the score is still there.
+- [ ] Analyse game, then Re-analyse at the same depth: nothing is searched again.
+- [ ] Tablet: the first / back / forward / last buttons work on the game and inside a variation.
+- [ ] Promote a pawn by dragging it to the last rank: it becomes a queen.
+- [ ] Repeat the drag and the line tap on both the phone and the tablet, in airplane mode.

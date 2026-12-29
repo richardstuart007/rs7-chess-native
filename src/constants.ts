@@ -13,9 +13,12 @@
 //
 //    Database on the phone (rs7-shared-native's db_start, PLAN_use-shared-native):
 //    DATABASE_NAME — the SQLite file in the app's storage: 'rs7chess.db'
-//    SCHEMA_STEPS  — the app's own tables, one step each, run once on each phone in order. Empty:
-//                    the app has no tables yet (xlg_logging is the package's own). Never edit or
-//                    renumber a released step; add a new one
+//    SCHEMA_STEPS  — the app's own tables, one step each, run once on each phone in order. Never
+//                    edit or renumber a released step; add a new one. The FEN store, rs7-chess's
+//                    tables and columns: tpos_positions (one row per position) and
+//                    tpose_positions_eval (its score)
+//    MIN_ANALYSIS_MOVE_Player — positions before this move number are not kept in the FEN store
+//                    (opening theory): 4, rs7-chess's name and value
 //
 //    Look (copied from rs7-bridgequiz-native, PLAN_chesscom-download). The other colours of the
 //    shared components (rs7-shared-native) are the package's defaults:
@@ -33,6 +36,10 @@
 //    CHESSCOM_API_BASE_URL     — chess.com's public player API; a player's archive list is
 //                                <base><username>/games/archives
 //    CHESSCOM_FETCH_TIMEOUT_MS — give up on a download after this long (K8: 15 s, as bridgequiz)
+//
+//    App updates (rs7-bridgequiz-native's names):
+//    ANDROID_APK_URL           — fixed download of the newest live release — never change
+//    GITHUB_LATEST_RELEASE_URL — GitHub's address of the newest release, read by the update banner
 //
 //    Analysis (game review and engine compare; rs7-chess's own values so the runs match):
 //    ANALYSIS_HASH_MB — Stockfish Hash for an analysis run: 128, rs7-chess's STOCKFISH_HASH
@@ -67,6 +74,8 @@
 //                             move list: rs7-chess's values and name
 //    LAST_MOVE_SQUARE_COLOR — the from / to squares of the move just played, when it has no
 //                             badge colour: rs7-chess's value
+//    BEST_MOVE_ARROW_COLOR  — the arrow for the engine's best move in the position on the board:
+//                             green, rs7-chess's position page
 //    CLASSIFICATION_BADGE_COLORS — the analysis panel's count badges: background and text,
 //                             rs7-chess's red-500 / orange-500 / yellow-400 with white / white /
 //                             black text
@@ -80,6 +89,8 @@
 //    EVAL_NEGATIVE_COLOR / EVAL_POSITIVE_COLOR — an Eval cell's score: red-600 below 0,
 //                             gray-900 otherwise (rs7-chess evalColor)
 //    EVAL_DEPTH_COLOR       — the (depth) after a score: rs7-chess's gray-400
+//    VARIATION_COLORS       — a variation: its moves and the "Variation" label (rs7-chess's
+//                             blue-600), its line's background (gray-50) and left edge (blue-300)
 //    MOVE_TABLE_ROW_HEIGHT  — a Moves table row's height
 //    TABLET_MIN_SHORT_SIDE  — a screen whose shorter side is at least this (dp) is a tablet
 //                             (Android's sw600dp); a phone gets the reduced layout
@@ -125,6 +136,10 @@
 //                 (PLAN_use-shared-native)
 //    2026-12-30 — APP_BUTTON_DISABLED_COLOR ('#6b7280', was typed in AppButton and PlayerRow)
 //                 added (PLAN_shared-1-0-5-my-components)
+//    2026-12-30 — SCHEMA_STEPS 1 and 2 (the FEN store), MIN_ANALYSIS_MOVE_Player and
+//                 VARIATION_COLORS added (PLAN_move-pieces-analyse-variations)
+//    2026-12-30 — ANDROID_APK_URL, GITHUB_LATEST_RELEASE_URL and BEST_MOVE_ARROW_COLOR added
+//                 (PLAN_games-analysis-app S30, G10)
 //==============================================================================================
 
 import type { SchemaStep } from 'rs7-shared-native/structures'
@@ -140,7 +155,30 @@ export const ENGINE_DEFAULT_THREADS = 1
 export const TEST_BUILD = __DEV__ || process.env.EXPO_PUBLIC_DISTRIBUTION === 'test'
 
 export const DATABASE_NAME = 'rs7chess.db'
-export const SCHEMA_STEPS: SchemaStep[] = []
+export const SCHEMA_STEPS: SchemaStep[] = [
+  {
+    step: 1,
+    description: 'tpos_positions',
+    sql: `CREATE TABLE tpos_positions (
+      pos_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pos_fen TEXT NOT NULL UNIQUE,
+      pos_reached INTEGER DEFAULT 0,
+      pos_color TEXT,
+      pos_move_num INTEGER
+    )`
+  },
+  {
+    step: 2,
+    description: 'tpose_positions_eval',
+    sql: `CREATE TABLE tpose_positions_eval (
+      pose_pos_id INTEGER NOT NULL PRIMARY KEY,
+      pose_cp INTEGER,
+      pose_depth INTEGER,
+      pose_best_move TEXT
+    )`
+  }
+]
+export const MIN_ANALYSIS_MOVE_Player = 4
 
 export const APP_BAR_COLOR = '#4d7c0f'
 
@@ -160,6 +198,9 @@ export const SCORE_COLOR_POOR = '#b91c1c'
 export const CHESSCOM_API_BASE_URL = 'https://api.chess.com/pub/player/'
 
 export const CHESSCOM_FETCH_TIMEOUT_MS = 15000
+
+export const ANDROID_APK_URL = 'https://github.com/richardstuart007/rs7-chess-native/releases/latest/download/rs7Chess.apk'
+export const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/richardstuart007/rs7-chess-native/releases/latest'
 
 export const ANALYSIS_HASH_MB = 128
 export const ANALYSIS_THREADS = 4
@@ -202,6 +243,7 @@ export const CLASSIFICATION_BADGE_COLORS = {
 export const STOP_BUTTON_COLOR = '#ef4444'
 export const ANALYSIS_PROGRESS_COLOR = '#3b82f6'
 
+export const BEST_MOVE_ARROW_COLOR = 'green'
 export const LAST_MOVE_SQUARE_COLOR = 'rgba(255, 255, 0, 0.3)'
 
 export const CLASSIFICATION_TEXT_COLORS: Record<string, string> = {
@@ -213,6 +255,7 @@ export const CLASSIFICATION_TEXT_COLORS: Record<string, string> = {
 export const MOVE_UNANALYSED_COLOR = '#374151'
 export const MOVE_ACTIVE_COLOR = '#bbf7d0'
 export const MOVE_ANNOTATION_COLOR = '#3b82f6'
+export const VARIATION_COLORS = { text: '#2563eb', background: '#f9fafb', border: '#93c5fd' }
 export const MOVE_TABLE_ROW_HEIGHT = 30
 export const TABLET_MIN_SHORT_SIDE = 600
 export const GAME_BOARD_SIZE = 480

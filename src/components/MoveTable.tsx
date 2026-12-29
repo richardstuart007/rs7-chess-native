@@ -1,31 +1,41 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    MoveTable — Game review's Moves tab: rs7-chess MoveTree_shared's move table, main line only
-//    (PLAN_analysis-start-move L1). Columns # / White / Eval / Black / Eval, one row per move
-//    number; tap a move to show the board at it. Scrolls inside its own box and keeps the
-//    current move in view.
+//    MoveTable — Game review's Moves tab: rs7-chess MoveTree_shared's move table. Columns # /
+//    White / Eval / Black / Eval, one row per move number, and under a row each variation tried
+//    there as an indented line of moves; tap a move to show the board at it. Scrolls inside its
+//    own box and keeps the current move in view.
 //
 //    Parameters:
+//      tree             — the game's moves and variations (analysisTree.ts)
 //      plyReviews       — every move of the game with its analysis (buildPlyReviews)
+//      poseEvals        — the FEN store's scores, for the variations' moves
 //      firstAnalysedPly — moves before this ply are shown without analysis (the run starts at
 //                         ANALYSIS_FROM_MOVE)
-//      currentPly       — the move on the board (gev_ply), −1 for the start position
-//      onSelectPly      — called with the gev_ply tapped
+//      currentNode      — the move on the board, null for the start position
+//      onSelectNode     — called with the move tapped
 //
 //  2) NOTES
 //    As rs7-chess: the move text is coloured by its badge (CLASSIFICATION_TEXT_COLORS; not
 //    analysed MOVE_UNANALYSED_COLOR) with ?? / ? / ?! after it; the Eval cell is formatCp of the
 //    position after the move (red below 0) and the depth in brackets; the current move has a
-//    MOVE_ACTIVE_COLOR background.
+//    MOVE_ACTIVE_COLOR background. A move with a score but no badge (scored in the FEN store, the
+//    position before it not) shows its Eval only.
+//
+//    A variation shows its first line only: a variation tried inside a variation is not listed,
+//    as rs7-chess. Unlike rs7-chess, a variation from the game's last position is listed (under
+//    the last row).
 //
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: Game review Moves tab (PLAN_analysis-start-move)
 //    2026-12-26 — row height from MOVE_TABLE_ROW_HEIGHT (PLAN_phone-test-1-0-10)
+//    2026-12-30 — variations; tree, poseEvals, currentNode and onSelectNode replace currentPly
+//                 and onSelectPly (PLAN_move-pieces-analyse-variations A5, B6)
 //==============================================================================================
 
 import { useEffect, useRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 
+import { findMainLineAncestor, getMainLineIndex, getMoveNumberAndColor, type AnalysisTree, type MoveNode } from '@/analysisTree'
 import {
   APP_FONTS,
   CLASSIFICATION_TEXT_COLORS,
@@ -35,11 +45,13 @@ import {
   MOVE_ACTIVE_COLOR,
   MOVE_ANNOTATION_COLOR,
   MOVE_TABLE_ROW_HEIGHT,
-  MOVE_UNANALYSED_COLOR
+  MOVE_UNANALYSED_COLOR,
+  VARIATION_COLORS
 } from '@/constants'
+import { truncateFen } from '@/fen'
 import { formatCp } from '@/formatCp'
 import type { PlyReview } from '@/moveReview'
-import type { MoveClassification } from '@/types'
+import type { MoveClassification, PoseEvals } from '@/types'
 
 //
 //  Space kept above the current move's row when the list scrolls to it
@@ -47,7 +59,7 @@ import type { MoveClassification } from '@/types'
 const SCROLL_MARGIN = 40
 
 type MoveCell = {
-  gev_ply: number
+  node: MoveNode
   moveText: string
   annotation: string
   textColor: string
@@ -62,29 +74,47 @@ type MoveRow = {
   numberText: string
   white: MoveCell
   black: MoveCell | null
+  variations: VariationLine[]
+}
+
+type VariationMove = {
+  cell: MoveCell
+  numberText: string
+}
+
+type VariationLine = {
+  key: string
+  moves: VariationMove[]
 }
 
 type Props = {
+  tree: AnalysisTree
   plyReviews: PlyReview[]
+  poseEvals: PoseEvals
   firstAnalysedPly: number
-  currentPly: number
-  onSelectPly: (gev_ply: number) => void
+  currentNode: MoveNode | null
+  onSelectNode: (node: MoveNode) => void
 }
 
 export default function MoveTable(props: Props) {
-  const { plyReviews, firstAnalysedPly, currentPly, onSelectPly } = props
+  const { tree, plyReviews, poseEvals, firstAnalysedPly, currentNode, onSelectNode } = props
   const scrollRef = useRef<ScrollViewInstance>(null)
   const rowYsRef = useRef<Record<number, number>>({})
 
   //
-  //  Keep the current move's row in view when the board moves
+  //  The row in view: the current move's, or for a variation the main-line move it starts from
+  //
+  const mainLinePly = currentNode === null ? -1 : getMainLineIndex(findMainLineAncestor(currentNode), tree)
+
+  //
+  //  Keep that row in view when the board moves
   //
   useEffect(() => {
-    if (currentPly < 0) return
-    const rowY = rowYsRef.current[Math.floor(currentPly / 2)]
+    if (mainLinePly < 0) return
+    const rowY = rowYsRef.current[Math.floor(mainLinePly / 2)]
     if (rowY === undefined) return
     scrollRef.current?.scrollTo({ y: Math.max(0, rowY - SCROLL_MARGIN), animated: true })
-  }, [currentPly])
+  }, [mainLinePly])
 
   //----------------------------------------------------------------------------------------------
   //  recordRowY — remembers where a row sits, so the list can scroll to it
@@ -95,7 +125,8 @@ export default function MoveTable(props: Props) {
     rowYsRef.current[rowIndex] = y
   }
 
-  const moveRows = buildMoveRows(plyReviews, firstAnalysedPly, currentPly)
+  const currentId = currentNode?.id ?? null
+  const moveRows = buildMoveRows({ tree, plyReviews, poseEvals, firstAnalysedPly, currentId })
 
   return (
     <ScrollView ref={scrollRef} style={styles.box}>
@@ -107,12 +138,17 @@ export default function MoveTable(props: Props) {
         <Text style={[styles.head, styles.evalCol]}>Eval</Text>
       </View>
       {moveRows.map(row => (
-        <View key={row.moveNumber} style={styles.row} onLayout={event => recordRowY(row.moveNumber - 1, event.nativeEvent.layout.y)}>
-          <Text style={[styles.number, styles.numberCol]}>{row.numberText}</Text>
-          <MoveCellView cell={row.white} onSelectPly={onSelectPly} />
-          <EvalCellView cell={row.white} />
-          <MoveCellView cell={row.black} onSelectPly={onSelectPly} />
-          <EvalCellView cell={row.black} />
+        <View key={row.moveNumber} onLayout={event => recordRowY(row.moveNumber - 1, event.nativeEvent.layout.y)}>
+          <View style={styles.row}>
+            <Text style={[styles.number, styles.numberCol]}>{row.numberText}</Text>
+            <MoveCellView cell={row.white} onSelectNode={onSelectNode} />
+            <EvalCellView cell={row.white} />
+            <MoveCellView cell={row.black} onSelectNode={onSelectNode} />
+            <EvalCellView cell={row.black} />
+          </View>
+          {row.variations.map(variation => (
+            <VariationView key={variation.key} variation={variation} onSelectNode={onSelectNode} />
+          ))}
         </View>
       ))}
     </ScrollView>
@@ -120,55 +156,135 @@ export default function MoveTable(props: Props) {
 }
 
 //----------------------------------------------------------------------------------------------
-//  buildMoveRows — the table's rows, one per move number (White's move, then Black's)
-//  Params:  plyReviews       — every move with its analysis
-//           firstAnalysedPly — moves before this are shown without analysis
-//           currentPly       — the move on the board
+//  buildMoveRows — the table's rows, one per move number (White's move, then Black's), each with
+//  the variations tried from its positions
+//  Params:  tree, plyReviews, poseEvals, firstAnalysedPly — as MoveTable
+//           currentId — the id of the move on the board, or null
 //  Returns: the rows, ready to show
 //----------------------------------------------------------------------------------------------
-function buildMoveRows(plyReviews: PlyReview[], firstAnalysedPly: number, currentPly: number): MoveRow[] {
+function buildMoveRows({
+  tree,
+  plyReviews,
+  poseEvals,
+  firstAnalysedPly,
+  currentId
+}: {
+  tree: AnalysisTree
+  plyReviews: PlyReview[]
+  poseEvals: PoseEvals
+  firstAnalysedPly: number
+  currentId: string | null
+}): MoveRow[] {
+  const { root, mainLine } = tree
+  const lastIndex = mainLine.length - 1
   const moveRows: MoveRow[] = []
-  for (let index = 0; index < plyReviews.length; index += 2) {
+  for (let index = 0; index < mainLine.length; index += 2) {
     const moveNumber = index / 2 + 1
-    const blackReview = plyReviews[index + 1]
-    const black = blackReview === undefined ? null : moveCell(blackReview, firstAnalysedPly, currentPly)
+    const whiteNode = mainLine[index]
+    const blackNode = mainLine[index + 1]
+    const black = blackNode === undefined ? null : moveCell(blackNode, plyReviews[index + 1], firstAnalysedPly, currentId)
+    //
+    //  The other moves tried in place of White's move, then in place of Black's; on the last row
+    //  also those tried after the game's last move
+    //
+    const whiteBranches = branchesFrom(mainLine[index - 1] ?? root, index, poseEvals, currentId)
+    const blackBranches = branchesFrom(whiteNode, index + 1, poseEvals, currentId)
+    const isLastRow = index + 1 >= lastIndex
+    const endBranches = isLastRow && blackNode !== undefined ? branchesFrom(blackNode, index + 2, poseEvals, currentId) : []
     moveRows.push({
       moveNumber,
       numberText: `${moveNumber}.`,
-      white: moveCell(plyReviews[index], firstAnalysedPly, currentPly),
-      black
+      white: moveCell(whiteNode, plyReviews[index], firstAnalysedPly, currentId),
+      black,
+      variations: [...whiteBranches, ...blackBranches, ...endBranches]
     })
   }
   return moveRows
 }
 
 //----------------------------------------------------------------------------------------------
-//  moveCell — one move's text, colours and Eval, as rs7-chess's MoveBadge and EvalCell
-//  Params:  plyReview        — the move and its analysis
+//  branchesFrom — the variations tried from one main-line position
+//  Params:  parent    — the main-line move into that position (or the root)
+//           startPly  — the 0-indexed ply of the variations' first move
+//           poseEvals — the FEN store's scores
+//           currentId — the id of the move on the board, or null
+//  Returns: one line per variation
+//----------------------------------------------------------------------------------------------
+function branchesFrom(parent: MoveNode, startPly: number, poseEvals: PoseEvals, currentId: string | null): VariationLine[] {
+  const branches = parent.children.filter(child => !child.isMainLine)
+  const variations = branches.map(branch => variationLine(branch, startPly, poseEvals, currentId))
+  return variations
+}
+
+//----------------------------------------------------------------------------------------------
+//  variationLine — one variation's moves, first children only (rs7-chess InlineVariation)
+//  Params:  startNode — its first move
+//           startPly  — that move's 0-indexed ply
+//           poseEvals — the FEN store's scores
+//           currentId — the id of the move on the board, or null
+//  Returns: the line: White's moves numbered '12.', a first move by Black '12...'
+//----------------------------------------------------------------------------------------------
+function variationLine(startNode: MoveNode, startPly: number, poseEvals: PoseEvals, currentId: string | null): VariationLine {
+  const moves: VariationMove[] = []
+  let node: MoveNode | undefined = startNode
+  let ply = startPly
+  while (node !== undefined) {
+    const { moveNumber, isWhite } = getMoveNumberAndColor(ply + 1)
+    const blackNumberText = ply === startPly ? `${moveNumber}...` : ''
+    const numberText = isWhite ? `${moveNumber}.` : blackNumberText
+    const poseEval = poseEvals[truncateFen(node.fen)]
+    const cell: MoveCell = {
+      node,
+      moveText: node.san,
+      annotation: '',
+      textColor: VARIATION_COLORS.text,
+      isActive: node.id === currentId,
+      ...evalTexts(poseEval?.pose_cp ?? null, poseEval?.pose_depth ?? null)
+    }
+    moves.push({ cell, numberText })
+    node = node.children[0]
+    ply++
+  }
+  const variation: VariationLine = { key: startNode.id, moves }
+  return variation
+}
+
+//----------------------------------------------------------------------------------------------
+//  moveCell — one main-line move's text, colours and Eval, as rs7-chess's MoveBadge and EvalCell
+//  Params:  node             — the move
+//           plyReview        — its analysis
 //           firstAnalysedPly — a move before this is shown without analysis
-//           currentPly       — the move on the board
+//           currentId        — the id of the move on the board, or null
 //  Returns: the cell
 //----------------------------------------------------------------------------------------------
-function moveCell(plyReview: PlyReview, firstAnalysedPly: number, currentPly: number): MoveCell {
-  const gev_ply = plyReview.ply.gev_ply
-  const isAnalysed = gev_ply >= firstAnalysedPly && plyReview.classification !== null && plyReview.gev_cp !== null
+function moveCell(node: MoveNode, plyReview: PlyReview, firstAnalysedPly: number, currentId: string | null): MoveCell {
+  const isAnalysed = plyReview.ply.gev_ply >= firstAnalysedPly && plyReview.gev_cp !== null
   const classification = isAnalysed ? plyReview.classification : null
   const textColor = classification === null ? MOVE_UNANALYSED_COLOR : (CLASSIFICATION_TEXT_COLORS[classification] ?? MOVE_UNANALYSED_COLOR)
   const gev_cp = isAnalysed ? plyReview.gev_cp : null
-  const evalText = gev_cp === null ? '' : formatCp(gev_cp)
-  const depthText = gev_cp === null || plyReview.gev_depth === null ? '' : ` (${plyReview.gev_depth})`
-  const evalColor = gev_cp !== null && gev_cp < 0 ? EVAL_NEGATIVE_COLOR : EVAL_POSITIVE_COLOR
   const cell: MoveCell = {
-    gev_ply,
-    moveText: plyReview.ply.gev_san,
+    node,
+    moveText: node.san,
     annotation: annotationSymbol(classification),
     textColor,
-    isActive: gev_ply === currentPly,
-    evalText,
-    depthText,
-    evalColor
+    isActive: node.id === currentId,
+    ...evalTexts(gev_cp, plyReview.gev_depth)
   }
   return cell
+}
+
+//----------------------------------------------------------------------------------------------
+//  evalTexts — a score, its depth and its colour, ready to show
+//  Params:  cp    — the score from White's side, or null when there is none
+//           depth — its depth, or null
+//  Returns: evalText and depthText ('' when there is no score) and evalColor (red below 0)
+//----------------------------------------------------------------------------------------------
+function evalTexts(cp: number | null, depth: number | null): { evalText: string; depthText: string; evalColor: string } {
+  const evalText = cp === null ? '' : formatCp(cp)
+  const depthText = cp === null || depth === null ? '' : ` (${depth})`
+  const evalColor = cp !== null && cp < 0 ? EVAL_NEGATIVE_COLOR : EVAL_POSITIVE_COLOR
+  const texts = { evalText, depthText, evalColor }
+  return texts
 }
 
 //----------------------------------------------------------------------------------------------
@@ -185,16 +301,16 @@ function annotationSymbol(classification: MoveClassification | null): string {
 
 //----------------------------------------------------------------------------------------------
 //  MoveCellView — one move, tappable; blank when there is no move (White's last move)
-//  Params:  cell        — the cell, or null
-//           onSelectPly — called with the move's gev_ply
+//  Params:  cell         — the cell, or null
+//           onSelectNode — called with the move
 //----------------------------------------------------------------------------------------------
-function MoveCellView({ cell, onSelectPly }: { cell: MoveCell | null; onSelectPly: (gev_ply: number) => void }) {
+function MoveCellView({ cell, onSelectNode }: { cell: MoveCell | null; onSelectNode: (node: MoveNode) => void }) {
   if (cell === null) return <View style={styles.moveCol} />
   const cellStyle = cell.isActive ? [styles.moveCol, styles.moveCell, styles.activeCell] : [styles.moveCol, styles.moveCell]
   const moveTextStyle = [styles.move, { color: cell.textColor }]
 
   return (
-    <Pressable onPress={() => onSelectPly(cell.gev_ply)} style={cellStyle} accessibilityRole='button'>
+    <Pressable onPress={() => onSelectNode(cell.node)} style={cellStyle} accessibilityRole='button'>
       <Text style={moveTextStyle}>
         {cell.moveText}
         <Text style={styles.annotation}>{cell.annotation}</Text>
@@ -220,6 +336,42 @@ function EvalCellView({ cell }: { cell: MoveCell | null }) {
   )
 }
 
+//----------------------------------------------------------------------------------------------
+//  VariationView — one variation, an indented line of tappable moves that wraps
+//  Params:  variation    — the line
+//           onSelectNode — called with the move tapped
+//----------------------------------------------------------------------------------------------
+function VariationView({ variation, onSelectNode }: { variation: VariationLine; onSelectNode: (node: MoveNode) => void }) {
+  const moves = variation.moves.map(({ cell, numberText }) => ({
+    cell,
+    numberText,
+    showNumber: numberText !== '',
+    showEval: cell.evalText !== '',
+    cellStyle: cell.isActive ? [styles.variationCell, styles.activeCell] : styles.variationCell,
+    moveTextStyle: [styles.variationMove, { color: cell.textColor }],
+    evalStyle: [styles.variationEval, { color: cell.evalColor }]
+  }))
+
+  return (
+    <View style={styles.variation}>
+      {moves.map(move => (
+        <View key={move.cell.node.id} style={styles.variationItem}>
+          {move.showNumber && <Text style={styles.variationNumber}>{move.numberText}</Text>}
+          <Pressable onPress={() => onSelectNode(move.cell.node)} style={move.cellStyle} accessibilityRole='button'>
+            <Text style={move.moveTextStyle}>{move.cell.moveText}</Text>
+          </Pressable>
+          {move.showEval && (
+            <Text style={move.evalStyle}>
+              {move.cell.evalText}
+              <Text style={styles.depth}>{move.cell.depthText}</Text>
+            </Text>
+          )}
+        </View>
+      ))}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   box: { flex: 1 },
   headRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', paddingBottom: 4 },
@@ -234,5 +386,24 @@ const styles = StyleSheet.create({
   move: { fontFamily: APP_FONTS.bold, fontSize: 15 },
   annotation: { color: MOVE_ANNOTATION_COLOR, fontSize: 12 },
   eval: { fontFamily: APP_FONTS.regular, fontSize: 13 },
-  depth: { color: EVAL_DEPTH_COLOR }
+  depth: { color: EVAL_DEPTH_COLOR },
+  variation: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 2,
+    marginLeft: 16,
+    marginVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderLeftWidth: 2,
+    borderLeftColor: VARIATION_COLORS.border,
+    backgroundColor: VARIATION_COLORS.background
+  },
+  variationItem: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  variationNumber: { fontFamily: APP_FONTS.regular, fontSize: 12, color: EVAL_DEPTH_COLOR },
+  variationCell: { paddingVertical: 4, paddingHorizontal: 4, borderRadius: 4 },
+  variationMove: { fontFamily: APP_FONTS.bold, fontSize: 14 },
+  variationEval: { fontFamily: APP_FONTS.regular, fontSize: 12 }
 })

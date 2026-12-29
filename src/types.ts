@@ -51,6 +51,10 @@
 //    InfiniteAnalysisUpdate — the live state of a Position Analysis: deepest depth, the lines,
 //                             nodes, nodes/s and the engine's time (ms)
 //
+//    The FEN store (PLAN_move-pieces-analyse-variations Part B; rs7-chess's column names):
+//    PoseEval  — a position's score from tpose_positions_eval (pose_cp from White's side)
+//    PoseEvals — 4-field FEN (pos_fen) → PoseEval
+//
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
 //    2026-12-24 — SearchReadout.networkText added (test item 4: built-in networks)
@@ -60,6 +64,7 @@
 //    2026-12-26 — table_GameEvals + gev_best_line, gev_cp_change; GameEvalsFile; SearchReadout.pv
 //                 (PLAN_analysis-start-move T3)
 //    2026-12-26 — MultiPvResult, InfiniteAnalysisUpdate (PLAN_analysis-board)
+//    2026-12-30 — PoseEval, PoseEvals (PLAN_move-pieces-analyse-variations)
 //==============================================================================================
 
 export type EngineLink = {
@@ -199,6 +204,14 @@ export type MultiPvResult = {
   lineUci: string[]
   isActualMove: boolean
 }
+
+export type PoseEval = {
+  pose_cp: number
+  pose_best_move: string | null
+  pose_depth: number
+}
+
+export type PoseEvals = Record<string, PoseEval>
 
 export type InfiniteAnalysisUpdate = {
   depth: number

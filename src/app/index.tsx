@@ -3,7 +3,8 @@
 //    GamesScreen — the app's home screen: the active player in a MyBlueBox (tap → Player screen),
 //    the month bar (◀ Previous, the month, Next ▶), a line with the number of games and when the
 //    month was downloaded plus Refresh, then the month's games in a MyListBox, newest first. At the
-//    bottom the installed app version and links to the engine compare and the engine test.
+//    bottom the installed app version and links to the engine compare and the engine test. An
+//    update banner is at the top when a newer live release exists.
 //
 //  2) NOTES
 //    No player yet → the Player screen opens in place of this one. The first month shown is the
@@ -14,8 +15,12 @@
 //    'chess' are not shown (K6). Tapping a game opens Game review for it (player, month and the
 //    game's url passed as route params).
 //
-//    Row texts: 'v <opponent> (<rating>)'; '<date> · <colour> · <time class> <control>'; a badge
-//    from the player's own result (gameText.ts resultBadge).
+//    The update check is made once, when the app opens, in the live Android app only (not the test
+//    build); with no internet there is simply no banner.
+//
+//    Row texts: '<opponent> (<rating>)'; '<date> · <colour> · <time class> <control> · <own
+//    rating>' (chess.com gives the rating after the game, so this is the player's new grade); a
+//    badge from the player's own result (gameText.ts resultBadge).
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download); the engine test screen moved
@@ -25,19 +30,23 @@
 //                 resultBadge moved to gameText.ts (PLAN_game-review)
 //    2026-12-29 — BlueBox, ListBox, ListRow, ScreenScroll and appVersion from rs7-shared-native;
 //                 ListBox given APP_BAR_COLOR (PLAN_use-shared-native)
+//    2026-12-30 — rows: no 'v' before the opponent; the player's own new grade added
+//                 (PLAN_games-list-grade)
+//    2026-12-30 — update banner, as rs7-bridgequiz-native (PLAN_games-analysis-app S30)
 //==============================================================================================
 
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { appVersion } from 'rs7-shared-native/appVersion'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { appVersion, isNewerVersion, latestReleaseVersion } from 'rs7-shared-native/appVersion'
 import MyBlueBox from 'rs7-shared-native/MyBlueBox'
 import MyListBox from 'rs7-shared-native/MyListBox'
 import MyListRow, { type MyListRowResult } from 'rs7-shared-native/MyListRow'
 import MyScreenScroll from 'rs7-shared-native/MyScreenScroll'
+import MyUpdateBanner from 'rs7-shared-native/MyUpdateBanner'
 
 import AppButton from '@/components/AppButton'
-import { APP_BAR_COLOR, APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
+import { APP_BAR_COLOR, APP_FONTS, GITHUB_LATEST_RELEASE_URL, SET_BUTTON_COLOR, TEST_BUILD } from '@/constants'
 import { readArchiveMonths, readMonth, readMonthEntry } from '@/gameStore'
 import { resultBadge, timeControlText } from '@/gameText'
 import { usePlayers } from '@/playerContext'
@@ -62,8 +71,18 @@ export default function GamesScreen() {
   const [monthEntry, setMonthEntry] = useState<MonthIndexEntry | null>(null)
   const [isBusy, setIsBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [latestVersion, setLatestVersion] = useState<string | null>(null)
 
   const { activeUsername, isLoaded, downloadMonth, refreshPlayer } = usePlayers()
+
+  useEffect(() => {
+    async function checkForUpdate() {
+      if (Platform.OS !== 'android' || TEST_BUILD) return
+      const version = await latestReleaseVersion(GITHUB_LATEST_RELEASE_URL)
+      setLatestVersion(version)
+    }
+    checkForUpdate()
+  }, [])
 
   useEffect(() => {
     if (isLoaded && activeUsername === null) router.replace('/players')
@@ -153,6 +172,13 @@ export default function GamesScreen() {
   }
 
   //----------------------------------------------------------------------------------------------
+  //  openUpdate — opens the Update help screen
+  //----------------------------------------------------------------------------------------------
+  function openUpdate(): void {
+    router.push('/update')
+  }
+
+  //----------------------------------------------------------------------------------------------
   //  openEngineTest — opens the engine test screen
   //----------------------------------------------------------------------------------------------
   function openEngineTest(): void {
@@ -178,10 +204,14 @@ export default function GamesScreen() {
   const showNoGames = showMonth && gameRows.length === 0
   const showGames = gameRows.length > 0
   const showMessage = message !== ''
-  const versionText = `Version ${appVersion()}`
+  const installedVersion = appVersion()
+  const versionText = `Version ${installedVersion}`
+  const bannerVersion = latestVersion ?? ''
+  const showUpdateBanner = latestVersion !== null && isNewerVersion(latestVersion, installedVersion)
 
   return (
     <MyScreenScroll>
+      {showUpdateBanner && <MyUpdateBanner latestVersion={bannerVersion} onPress={openUpdate} />}
       <Pressable onPress={openPlayers} accessibilityRole='button'>
         <MyBlueBox label='Player:' title={username} buttonLabel='Change' />
       </Pressable>
@@ -281,8 +311,8 @@ function gameRow(game: ChesscomGame, username: string): GameRowView {
   const dateText = new Date(game.end_time * 1000).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })
   const row: GameRowView = {
     key: game.url,
-    title: `v ${opponent.username} (${opponent.rating})`,
-    detail: `${dateText} · ${colourText} · ${game.time_class} ${timeControlText(game.time_control)}`,
+    title: `${opponent.username} (${opponent.rating})`,
+    detail: `${dateText} · ${colourText} · ${game.time_class} ${timeControlText(game.time_control)} · ${own.rating}`,
     result: resultBadge(own.result)
   }
   return row

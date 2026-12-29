@@ -19,12 +19,14 @@
 //      errorText     — the last run's error, or ''
 //      onAnalyze     — Analyze Position
 //      onStop        — Stop
+//      onSelectLine  — called with the engine line tapped
 //
 //  2) NOTES
 //    No Copy FEN (D4: no clipboard install). Depth uses DepthButtons' 12 / 16 / 20 / 24; Lines 1–5.
 //
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: Position Analysis (PLAN_analysis-board C2)
+//    2026-12-30 — onSelectLine (PLAN_move-pieces-analyse-variations A6)
 //==============================================================================================
 
 import { StyleSheet, Text, View } from 'react-native'
@@ -34,7 +36,7 @@ import AppButton from '@/components/AppButton'
 import ChoiceButtons, { type Choice } from '@/components/ChoiceButtons'
 import DepthButtons from '@/components/DepthButtons'
 import { ANALYZE_POSITION_BUTTON_COLOR, APP_FONTS, STOCKFISH_DEEP_ANALYSIS_LINES_CHOICES, STOP_BUTTON_COLOR } from '@/constants'
-import type { InfiniteAnalysisUpdate } from '@/types'
+import type { InfiniteAnalysisUpdate, MultiPvResult } from '@/types'
 
 type Props = {
   moveLabel: string
@@ -51,6 +53,7 @@ type Props = {
   errorText: string
   onAnalyze: () => void
   onStop: () => void
+  onSelectLine: (line: MultiPvResult) => void
 }
 
 //
@@ -73,7 +76,8 @@ export default function PositionAnalysisPanel(props: Props) {
     saveMessage,
     errorText,
     onAnalyze,
-    onStop
+    onStop,
+    onSelectLine
   } = props
 
   const headingText = `Position Analysis ${moveLabel}`
@@ -103,7 +107,7 @@ export default function PositionAnalysisPanel(props: Props) {
       {showSaveMessage && <Text style={styles.result}>{saveMessage}</Text>}
       {hasError && <Text style={styles.error}>{errorLine}</Text>}
 
-      <AlternativeLines results={lines} loading={isLoading} positionPly={positionPly} />
+      <AlternativeLines results={lines} loading={isLoading} positionPly={positionPly} onSelectLine={onSelectLine} />
     </View>
   )
 }
