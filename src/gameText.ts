@@ -14,7 +14,8 @@
 //    2026-12-25 — new: moved from app/index.tsx for Game review (PLAN_game-review)
 //==============================================================================================
 
-import type { ListRowResult } from '@/components/ListRow'
+import type { ListRowResult } from 'rs7-shared-native/ListRow'
+
 import { SCORE_COLOR_FAIR, SCORE_COLOR_GOOD, SCORE_COLOR_POOR } from '@/constants'
 
 //

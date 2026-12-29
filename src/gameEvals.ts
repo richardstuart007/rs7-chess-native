@@ -24,6 +24,7 @@
 //==============================================================================================
 
 import { Chess } from 'chess.js'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { STOCKFISH_BESTLINE_LENGTH } from '@/constants'
 import { bestMoveSan } from '@/moveReview'
@@ -168,7 +169,12 @@ export function uciLineToSans(fen: string, uciMoves: string[]): string[] {
       sans.push(move.san)
     }
   } catch (error) {
-    console.error('Best line not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameEvals',
+      lg_functionname: 'uciLineToSans',
+      lg_msg: 'Best line not read: ' + (error as Error).message,
+      lg_severity: 'W'
+    })
   }
   return sans
 }

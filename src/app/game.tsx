@@ -66,6 +66,7 @@ import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { type ChessboardOptions } from 'react-native-chessboardjs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { runGameAnalysis, runPositionAnalysis } from '@/analysisRun'
 import { type ClassificationCounts } from '@/components/GameAnalysisPanel'
@@ -222,7 +223,12 @@ export default function GameReviewScreen() {
       setResultMessage(analysisResultLine(runResult.ending, runResult.updatedPlies, runResult.skippedPlies))
     } catch (error) {
       const text = (error as Error).message
-      console.error('Game analysis failed: ' + text)
+      write_logging({
+        lg_caller: 'game',
+        lg_functionname: 'handleRun',
+        lg_msg: 'Game analysis failed: ' + text,
+        lg_severity: 'E'
+      })
       setErrorText(text)
     } finally {
       setRunPositionIndex(null)
@@ -304,7 +310,12 @@ export default function GameReviewScreen() {
       }
     } catch (error) {
       const text = (error as Error).message
-      console.error('Position analysis failed: ' + text)
+      write_logging({
+        lg_caller: 'game',
+        lg_functionname: 'handleAnalyzePosition',
+        lg_msg: 'Position analysis failed: ' + text,
+        lg_severity: 'E'
+      })
       setPositionErrorText(text)
     } finally {
       stopPositionRef.current = null

@@ -21,7 +21,9 @@
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
 //==============================================================================================
 
-import { appVersion } from '@/appVersion'
+import { appVersion } from 'rs7-shared-native/appVersion'
+import { write_logging } from 'rs7-shared-native/write_logging'
+
 import { CHESSCOM_API_BASE_URL, CHESSCOM_FETCH_TIMEOUT_MS } from '@/constants'
 import type { CheckResult } from '@/gameCheck'
 
@@ -121,7 +123,12 @@ async function fetchUrl(url: string, etag: string | null): Promise<CheckResult<F
     }
     return result
   } catch (error) {
-    console.error('chess.com games not downloaded: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'chesscomRemote',
+      lg_functionname: 'fetchUrl',
+      lg_msg: 'chess.com games not downloaded: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     const result: CheckResult<Fetched> = {
       ok: false,
       error: 'The games could not be downloaded. Check your internet connection and try again.'

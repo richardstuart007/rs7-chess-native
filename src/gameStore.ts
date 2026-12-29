@@ -30,6 +30,7 @@
 //==============================================================================================
 
 import { Directory, File, Paths } from 'expo-file-system'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { ANALYSIS_DEPTH_CHOICES, ANALYSIS_THREADS, ANALYSIS_THREADS_CHOICES, STOCKFISH_REANALYZE_DEFAULT_DEPTH } from '@/constants'
 import { checkArchives, checkMonth, type CheckResult } from '@/gameCheck'
@@ -68,7 +69,12 @@ export function loadHeldPlayers(): HeldPlayer[] {
       }
     }
   } catch (error) {
-    console.error('Players on the phone not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameStore',
+      lg_functionname: 'loadHeldPlayers',
+      lg_msg: 'Players on the phone not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
   }
   players.sort((a, b) => a.username.localeCompare(b.username))
   return players
@@ -228,7 +234,12 @@ async function readSettings(): Promise<Partial<Settings>> {
     const settings = JSON.parse(await file.text()) as Partial<Settings>
     return settings
   } catch (error) {
-    console.error('Settings not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameStore',
+      lg_functionname: 'readSettings',
+      lg_msg: 'Settings not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     return {}
   }
 }
@@ -243,7 +254,12 @@ async function writeSettings(changes: Partial<Settings>): Promise<void> {
     const settings: Partial<Settings> = { ...held, ...changes }
     await settingsFile().write(JSON.stringify(settings))
   } catch (error) {
-    console.error('Settings not saved: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameStore',
+      lg_functionname: 'writeSettings',
+      lg_msg: 'Settings not saved: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
   }
 }
 
@@ -266,7 +282,12 @@ async function writePlayerFile(username: string, filename: string, text: string)
     const result: CheckResult<null> = { ok: true, data: null }
     return result
   } catch (error) {
-    console.error('Games not saved: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameStore',
+      lg_functionname: 'writePlayerFile',
+      lg_msg: 'Games not saved: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     const result: CheckResult<null> = { ok: false, error: 'The games could not be saved on this phone.' }
     return result
   }
@@ -286,7 +307,12 @@ async function readPlayerFile(username: string, filename: string): Promise<strin
     const text = await file.text()
     return text
   } catch (error) {
-    console.error('Stored games not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameStore',
+      lg_functionname: 'readPlayerFile',
+      lg_msg: 'Stored games not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     return null
   }
 }
@@ -303,7 +329,12 @@ async function readIndex(username: string): Promise<MonthIndex> {
     const index = JSON.parse(text) as MonthIndex
     return index
   } catch (error) {
-    console.error('Month index not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gameStore',
+      lg_functionname: 'readIndex',
+      lg_msg: 'Month index not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     return {}
   }
 }

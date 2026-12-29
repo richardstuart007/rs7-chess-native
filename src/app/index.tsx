@@ -23,19 +23,21 @@
 //    2026-12-24 — footer link to the engine compare screen (PLAN_engine-compare)
 //    2026-12-25 — tapping a game opens Game review; DRAW_RESULTS, timeControlText and
 //                 resultBadge moved to gameText.ts (PLAN_game-review)
+//    2026-12-29 — BlueBox, ListBox, ListRow, ScreenScroll and appVersion from rs7-shared-native;
+//                 ListBox given APP_BAR_COLOR (PLAN_use-shared-native)
 //==============================================================================================
 
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { appVersion } from 'rs7-shared-native/appVersion'
+import BlueBox from 'rs7-shared-native/BlueBox'
+import ListBox from 'rs7-shared-native/ListBox'
+import ListRow, { type ListRowResult } from 'rs7-shared-native/ListRow'
+import ScreenScroll from 'rs7-shared-native/ScreenScroll'
 
-import { appVersion } from '@/appVersion'
 import AppButton from '@/components/AppButton'
-import BlueBox from '@/components/BlueBox'
-import ListBox from '@/components/ListBox'
-import ListRow, { type ListRowResult } from '@/components/ListRow'
-import ScreenScroll from '@/components/ScreenScroll'
-import { APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
+import { APP_BAR_COLOR, APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
 import { readArchiveMonths, readMonth, readMonthEntry } from '@/gameStore'
 import { resultBadge, timeControlText } from '@/gameText'
 import { usePlayers } from '@/playerContext'
@@ -198,7 +200,7 @@ export default function GamesScreen() {
 
       {showNoGames && <Text style={styles.note}>No games this month.</Text>}
       {showGames && (
-        <ListBox>
+        <ListBox borderColor={APP_BAR_COLOR}>
           {gameRows.map(row => (
             <ListRow key={row.key} title={row.title} detail={row.detail} result={row.result} onPress={() => openGame(row.key)} />
           ))}

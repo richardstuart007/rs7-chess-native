@@ -21,6 +21,7 @@
 //==============================================================================================
 
 import { Chess } from 'chess.js'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { STOCKFISH_BLUNDER_CP, STOCKFISH_INACCURACY_CP, STOCKFISH_MISTAKE_CP } from '@/constants'
 import type { GamePly, MoveClassification, table_GameEvals } from '@/types'
@@ -95,7 +96,12 @@ export function bestMoveSan(fen: string, uciMove: string | null): string | null 
     const san = move.san
     return san
   } catch (error) {
-    console.error('Best move not shown: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'moveReview',
+      lg_functionname: 'bestMoveSan',
+      lg_msg: 'Best move not shown: ' + (error as Error).message,
+      lg_severity: 'W'
+    })
     return null
   }
 }

@@ -14,7 +14,7 @@
 //      disabled      — optional; Start is greyed out (e.g. the engine is not available yet)
 //
 //  2) NOTES
-//    Errors are shown in the panel and logged with console.error ('Consequence: ' + message).
+//    Errors are shown in the panel and logged with write_logging ('Consequence: ' + message).
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
@@ -24,6 +24,7 @@
 
 import { useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import TestButton from '@/components/TestButton'
 import type { EngineLink, SearchReadout } from '@/types'
@@ -63,7 +64,12 @@ export default function EnginePanel({
       await runSearch({ link, setupCommands: extraCommands, fen, depth, onUpdate: setReadout })
     } catch (error) {
       const message = (error as Error).message
-      console.error('Engine test search failed: ' + message)
+      write_logging({
+        lg_caller: 'EnginePanel',
+        lg_functionname: 'handleStart',
+        lg_msg: 'Engine test search failed: ' + message,
+        lg_severity: 'E'
+      })
       setErrorText(message)
     } finally {
       setIsRunning(false)

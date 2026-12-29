@@ -29,6 +29,7 @@
 //==============================================================================================
 
 import { NativeEventEmitter, NativeModules } from 'react-native'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import type { EngineLink } from '@/types'
 
@@ -83,6 +84,11 @@ async function sendAndLog(nativeModule: NativeStockfishModule, command: string):
   try {
     await nativeModule.sendCommand(command)
   } catch (error) {
-    console.error(`Native engine did not take '${command}': ` + (error as Error).message)
+    write_logging({
+      lg_caller: 'engineNative',
+      lg_functionname: 'sendAndLog',
+      lg_msg: `Native engine did not take '${command}': ` + (error as Error).message,
+      lg_severity: 'E'
+    })
   }
 }

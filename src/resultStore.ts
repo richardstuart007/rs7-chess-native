@@ -27,6 +27,7 @@
 //==============================================================================================
 
 import { Directory, File, Paths } from 'expo-file-system'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import type { GameEvalsFile, NativePositionResult, NativeResults, ResultFolder, table_GameEvals } from '@/types'
 
@@ -43,7 +44,12 @@ export async function readNativeResults(folder: ResultFolder, id: number): Promi
     const nativeResults = JSON.parse(await file.text()) as NativeResults
     return nativeResults
   } catch (error) {
-    console.error('Engine results not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'resultStore',
+      lg_functionname: 'readNativeResults',
+      lg_msg: 'Engine results not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     return {}
   }
 }
@@ -69,7 +75,12 @@ export async function saveNativeResult(
     directory.create({ idempotent: true, intermediates: true })
     await resultsFile(folder, id).write(JSON.stringify(nativeResults))
   } catch (error) {
-    console.error('Engine result not saved: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'resultStore',
+      lg_functionname: 'saveNativeResult',
+      lg_msg: 'Engine result not saved: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
   }
   return nativeResults
 }
@@ -84,7 +95,12 @@ export function clearNativeResults(folder: ResultFolder, id: number): void {
     const file = resultsFile(folder, id)
     if (file.exists) file.delete()
   } catch (error) {
-    console.error('Engine results not cleared: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'resultStore',
+      lg_functionname: 'clearNativeResults',
+      lg_msg: 'Engine results not cleared: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
   }
 }
 
@@ -102,7 +118,12 @@ export async function readGameEvals(id: number): Promise<table_GameEvals[] | nul
     const rows = Array.isArray(parsed.tgev_game_evals) ? parsed.tgev_game_evals : null
     return rows
   } catch (error) {
-    console.error('Game analysis not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'resultStore',
+      lg_functionname: 'readGameEvals',
+      lg_msg: 'Game analysis not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     return []
   }
 }
@@ -119,7 +140,12 @@ export async function saveGameEvals(id: number, rows: table_GameEvals[]): Promis
     directory.create({ idempotent: true, intermediates: true })
     await resultsFile('analysis', id).write(JSON.stringify(gameEvalsFile))
   } catch (error) {
-    console.error('Game analysis not saved: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'resultStore',
+      lg_functionname: 'saveGameEvals',
+      lg_msg: 'Game analysis not saved: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
   }
 }
 //----------------------------------------------------------------------------------

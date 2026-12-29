@@ -37,6 +37,7 @@
 //==============================================================================================
 
 import { Chess } from 'chess.js'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { ANALYSIS_HASH_MB, MATE_CP, STOCKFISH_MIN_LINE_DEPTH } from '@/constants'
 import { openNativeEngine } from '@/engineNative'
@@ -247,7 +248,12 @@ function legalUciMoves(fen: string): Set<string> {
     const validator = new Chess(fen)
     for (const move of validator.moves({ verbose: true })) legalUcis.add(move.from + move.to + (move.promotion ?? ''))
   } catch (error) {
-    console.error('Legal moves not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'analysisRun',
+      lg_functionname: 'legalUciMoves',
+      lg_msg: 'Legal moves not read: ' + (error as Error).message,
+      lg_severity: 'W'
+    })
   }
   return legalUcis
 }

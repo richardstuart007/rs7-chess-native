@@ -11,17 +11,17 @@
 //    TEST_BUILD — true when running locally from the PC (__DEV__) and in the test build (eas.json
 //                 `test` profile sets EXPO_PUBLIC_DISTRIBUTION='test')
 //
-//    Look (copied from rs7-bridgequiz-native, PLAN_chesscom-download):
-//    APP_BAR_COLOR     — lime green (the project's VS Code colour): the top bar with the app name,
-//                        and ListBox's outline
-//    APP_BAR_TEST_COLOR — dark red: the top bar in the test build (TEST_BUILD), so it can't be
-//                        mistaken for the real app
-//    APP_BAR_HEIGHT    — height of that top bar (AppBar), not counting the phone's status strip;
-//                        also the size of its back arrow's tap area
-//    AUTHOR_COLOR      — clearer dark green: a ListBox's heading
-//    APP_PALE_COLOR    — pale green: ListBox's background
-//    ROW_COLOR         — butter yellow: the rows in a ListBox (text is black)
-//    APP_FONTS         — the app's own font, Source Sans 3, loaded in _layout.tsx: regular, bold
+//    Database on the phone (rs7-shared-native's db_start, PLAN_use-shared-native):
+//    DATABASE_NAME — the SQLite file in the app's storage: 'rs7chess.db'
+//    SCHEMA_STEPS  — the app's own tables, one step each, run once on each phone in order. Empty:
+//                    the app has no tables yet (xlg_logging is the package's own). Never edit or
+//                    renumber a released step; add a new one
+//
+//    Look (copied from rs7-bridgequiz-native, PLAN_chesscom-download). The other colours of the
+//    shared components (rs7-shared-native) are the package's defaults:
+//    APP_BAR_COLOR     — lime green (the project's VS Code colour): passed to AppBar's
+//                        backgroundColor and ListBox's borderColor
+//    APP_FONTS        — the app's own font, Source Sans 3, loaded in _layout.tsx: regular, bold
 //                        and bold italic. One family per style, so never combine them with
 //                        fontWeight or fontStyle
 //    SET_BOX_COLOR     — light blue: BlueBox (the active player) and the player in use on the
@@ -116,7 +116,14 @@
 //                 for the upright tablet only (PLAN_phone-test-1-0-11)
 //    2026-12-28 — GAME_BOARD_SIZE (480) added: the tablet board, as rs7-chess; MOVE_TABLE_MIN_ROWS
 //                 removed (the tablet no longer shrinks the board) (PLAN_phone-test-1-0-12)
+//    2026-12-29 — APP_BAR_TEST_COLOR, APP_BAR_HEIGHT, AUTHOR_COLOR, APP_PALE_COLOR and ROW_COLOR
+//                 removed: the components moved to rs7-shared-native, whose defaults are the
+//                 same values (PLAN_use-shared-native)
+//    2026-12-30 — DATABASE_NAME ('rs7chess.db') and SCHEMA_STEPS (empty) added
+//                 (PLAN_use-shared-native)
 //==============================================================================================
+
+import type { SchemaStep } from 'rs7-shared-native/structures'
 
 export const ENGINE_TEST_POSITIONS = [
   { label: 'After move 5 (stricade v 1guyk)', fen: 'rnb1kb1r/pp2pppp/2p2n2/q7/8/2N3P1/PPPP1PBP/R1BQK1NR w KQkq - 2 6' },
@@ -128,12 +135,10 @@ export const ENGINE_DEFAULT_THREADS = 1
 
 export const TEST_BUILD = __DEV__ || process.env.EXPO_PUBLIC_DISTRIBUTION === 'test'
 
+export const DATABASE_NAME = 'rs7chess.db'
+export const SCHEMA_STEPS: SchemaStep[] = []
+
 export const APP_BAR_COLOR = '#4d7c0f'
-export const APP_BAR_TEST_COLOR = '#8B1E1E'
-export const APP_BAR_HEIGHT = 44
-export const AUTHOR_COLOR = '#166534'
-export const APP_PALE_COLOR = '#E3EDE6'
-export const ROW_COLOR = '#FFF4CC'
 
 export const APP_FONTS = {
   regular: 'SourceSans3_400Regular',

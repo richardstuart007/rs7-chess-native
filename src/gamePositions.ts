@@ -18,6 +18,7 @@
 //==============================================================================================
 
 import { Chess } from 'chess.js'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import type { GamePly } from '@/types'
 
@@ -47,7 +48,12 @@ export function readGamePlies(pgn: string): GamePlies | null {
     const gamePlies: GamePlies = { startFen, plies }
     return gamePlies
   } catch (error) {
-    console.error('Game moves not read: ' + (error as Error).message)
+    write_logging({
+      lg_caller: 'gamePositions',
+      lg_functionname: 'readGamePlies',
+      lg_msg: 'Game moves not read: ' + (error as Error).message,
+      lg_severity: 'E'
+    })
     return null
   }
 }

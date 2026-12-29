@@ -18,10 +18,10 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, Text, TextInput } from 'react-native'
+import ScreenScroll from 'rs7-shared-native/ScreenScroll'
 
 import AppButton from '@/components/AppButton'
 import PlayerRow, { type PlayerAction } from '@/components/PlayerRow'
-import ScreenScroll from '@/components/ScreenScroll'
 import { APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
 import { usePlayers } from '@/playerContext'
 import type { HeldPlayer } from '@/types'

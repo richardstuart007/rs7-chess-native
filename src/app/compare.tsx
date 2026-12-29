@@ -21,9 +21,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
+import ScreenScroll from 'rs7-shared-native/ScreenScroll'
+import { write_logging } from 'rs7-shared-native/write_logging'
 
 import AppButton from '@/components/AppButton'
-import ScreenScroll from '@/components/ScreenScroll'
 import { comparePositionFens, runCompare, startCompareAgain } from '@/compareRun'
 import { APP_FONTS, SCORE_COLOR_GOOD } from '@/constants'
 import compareGameJson from '@/data/compareGame.json'
@@ -87,7 +88,12 @@ export default function CompareScreen() {
       setStatusText(ending === 'done' ? 'Done' : 'Stopped')
     } catch (error) {
       const text = (error as Error).message
-      console.error('Engine compare failed: ' + text)
+      write_logging({
+        lg_caller: 'compare',
+        lg_functionname: 'handleStart',
+        lg_msg: 'Engine compare failed: ' + text,
+        lg_severity: 'E'
+      })
       setMessage(text)
       setStatusText('Stopped by an error')
     } finally {
