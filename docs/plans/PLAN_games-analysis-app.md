@@ -15,6 +15,10 @@ the rs7-chess export and the rest of the app.)
 
 ## Background (agreed so far, 2026-12-23)
 
+**Tablet first (user, 2026-12-30):** build everything for the tablet, mirroring rs7-chess in
+full. At a later stage the user looks at it on the phone and decides what to strip out there. No
+phone-only cuts are designed before then.
+
 - A native Expo / React Native app, a cut-down rs7-chess that runs without the internet, built the
   same way as rs7-bridgequiz-native (no database, no credentials, no server).
 - **Start small, add features later** (user, 2026-12-23). First version: a number of the player's
@@ -108,7 +112,7 @@ Part 1: what the phone can do (foundations)
 - [x] S2. **(done: react-native-chessboardjs)** Showing a board: WORK. `react-chessboard` is web-only; needs a native board (package or hand-built).
 - [x] S3. **(done 2026-12-30: PLAN_move-pieces-analyse-variations)** Making moves on the board (drag / tap): WORK, comes with S2.
 - [x] S4. Stockfish on the phone: **IN the first version** (user, 2026-12-23). See R and G4.
-- [ ] S5. Charts: WORK. `recharts` is web-only; needs an RN chart package or `react-native-svg`.
+- [x] S5. **(done: react-native-svg)** Charts: WORK. `recharts` is web-only; needs an RN chart package or `react-native-svg`.
 - [x] S6. **(done: JSON files, and SQLite for the FEN store)** Data storage on the phone: YES. JSON files are enough for this size.
 - [x] S7. Data refresh: YES. Nothing bundled; the player's file is downloaded at first launch,
       then refreshed on tap.
@@ -130,14 +134,40 @@ Part 3: user features (offline from exported data)
 - [x] S19. **(done: Game Analysis)** Analyse a game with Stockfish on the phone: **IN** in principle; what exactly it shows: G6/G7.
 - [x] S20. **(done: Position Analysis lines)** Alternative lines (Stockfish multi-PV): in or later?
 - [x] S21. **(done 2026-12-30: PLAN_move-pieces-analyse-variations)** Exploring variations off the game line: in or later?
-- [ ] S22. Rating graph: later? (needs S5)
+- [x] S22. **(done)** Rating graph (needs S5). **Agreed 2026-12-30.** Principle from the
+      user the same day: the native apps mirror the web apps, so a change to one can be
+      implemented in the other. Mirror rs7-chess's `src/app/graph/page.tsx` (title "Rating
+      Graph") and `src/ui/charts/RatingChart.tsx`:
+      - same names and split: `RatingChart` with its helpers `availableGrans`, `defaultGran`,
+        `aggregateForPlayer`, `parseDate`, `generateDateTicks`, `tickFormatter`,
+        `labelFormatter`;
+      - same controls: From, Time Class (one class, no "All"), Records (1,000 / 10,000 / All),
+        Refresh, Granularity;
+      - same constants and values: `DEFAULT_DATE_FROM_Player` '2024-01-01',
+        `DEFAULT_GRAPH_LIMIT` 0 (All), `DEFAULT_GRAPH_GRANULARITY` 'week',
+        `DEFAULT_GRAPH_TIME_CLASS` 'blitz', chart height 300, `PLAYER_COLORS`.
+      Forced differences: the drawing uses `react-native-svg` instead of `recharts`; tap instead
+      of hover to read a point; games come from the months downloaded to the phone.
+      Player filter included, as on the web.
 - [ ] S23. Openings chart: later? (needs S5)
-- [ ] S24. Endings chart: later? (needs S5)
-- [ ] S25. Game insights on the home page: later?
-- [ ] S26. Moves played from a position (own position tree): later?
+- [x] S24. Endings chart: **EXCLUDED for now** (user, 2026-12-30).
+- [x] S25. Game insights on the home page: **DROPPED** (user, 2026-12-30): an empty placeholder box in
+      rs7-chess, nothing to copy.
+- [x] S25b. Habits (`/habits`): **DROPPED** (user, 2026-12-30): "i think this needs to be on the
+      web only".
+- [ ] S26. Moves played from a position (own position tree): **IN, essential** (user, 2026-12-30):
+      "it is imperative that the openings are stored because it is the openings which will be
+      searched (as well as FEN) to see which games I played from a certain position. Opening
+      analysis is essential to the chess games analysis." `tgd_gamesdecon` holds every game's
+      moves (`gd_opening_moves`), `gd_eco_code` and `gd_opening_name` from T2 on. The FEN search
+      needs rs7-chess's `tgam_game_positions` as well, built from those stored moves (no new
+      download). Next after T, with S23; to be designed first.
+      History on the tablet: "Full 30k analysis can be done on the web, and a cut down 5 year or
+      something like that can be done on the tablet". **Agreed (user,
+      2026-12-30): the default From date stays 2024-01-01**, as rs7-chess ("3 years is also fine").
 - [x] S27. Master games: **EXCLUDED**.
 - [x] S28. Player cards only (names, ratings, avatars). Master cards **EXCLUDED**.
-- [ ] S29. Global filters (time class, date from, opening, ECO): see G8.
+- [x] S29. **(done)** Global filters (time class, date from, opening, ECO): see G8.
 
 Part 4: app frame (from rs7-bridgequiz-native)
 - [x] S30. **(done 2026-12-30: update banner and Update screen)** Update banner (checks GitHub for a newer APK; online, optional): YES, as in bridgequiz.
@@ -162,7 +192,26 @@ Part 4: app frame (from rs7-bridgequiz-native)
 - [x] G7. **Analysis results are kept on the phone** (user, 2026-12-23), so a game opened again
       isn't re-analysed. To decide: what happens when a game is re-analysed at a different depth
       (replace, or keep the deeper).
-- [ ] G8. Games list: which fields per row, sort order, any filters.
+- [x] G8. **(done)** Games list. **Agreed (user, 2026-12-30), tablet:** mirror rs7-chess's `GameList.tsx`:
+      all downloaded games matching the filters, newest first, in pages (the month bar goes);
+      rs7-chess's table and columns, each column's filter above it (S29's global filters plus
+      Color, Opponent, Opp. rating, Result, Termination).
+      **Older months:** a separate button downloads every month not yet on the tablet from the
+      From date on (default 2024-01-01), one at a time, with progress; months already fetched are
+      kept if it is interrupted. Refresh is unchanged.
+      **Games in SQLite now** (user, 2026-12-30): table `tgd_gamesdecon`, rs7-chess's name and
+      columns; months already on the tablet are copied in, not downloaded again.
+
+### T. Steps for S29 / G8 / S5 / S22 (agreed 2026-12-30)
+- [x] T1. Schema step(s): `tgd_gamesdecon` and its indexes.
+- [x] T2. A month saved is also written to `tgd_gamesdecon` (rs7-chess's header reading); months
+      already on the tablet are copied in once.
+- [x] T3. `fetchFilteredGames`, `getGamesPageCount`, `getEarliestGameDate`, `GameFilters`.
+- [x] T4. Global filters (player, timeClass, dateFrom, opening, eco) and the `Filter*` components.
+- [x] T5. Games list: `GameList`, rs7-chess's table with filters above the columns, and pages.
+- [x] T6. The history button.
+- [x] T7. Rating Graph screen: `RatingChart` drawn with `react-native-svg` (S5, S22).
+- [x] T8. `npx tsc --noEmit` and a logic test of the table, filters and graph calculations.
 - [x] G9. **(dropped: no export file)** Export file format: tables in JSON form like bridgequiz contract v3, DB column names
       kept (`gd_*`, and `gev_*` if G3 says yes). Exact column list to agree.
 - [x] G10. Chessboard: a community React Native chessboard package vs hand-built on
@@ -232,6 +281,34 @@ export file: see D3), S7/S8 (chess.com download now happens on the phone, online
 Still open, each needing a decision from the user: S5, S22–S24 (charts), S25, S26, S29 / G8
 (filters), S31 (iOS), G6 (eval bar / graph). E-R1 and E-R2 are tests on the phone.
 
+### 2026-12-30: games in SQLite, filters, games list, Rating Graph (section T)
+### src/constants.ts, src/types.ts
+- Schema step 3: `tgd_gamesdecon` with rs7-chess's columns, less `gd_pgn` (the month files hold
+  it), `gd_positions_purged` and `gd_final_eval`. rs7-chess's filter, list and graph constants.
+  `GAMES_INSERT_CHUNK_SIZE` = 100 games per statement. Unused win / draw / loss badge colours removed.
+### src/deconstructGames_Player.ts, src/games.ts (new), src/parsePgn.ts
+- rs7-chess's `deconstructGames_Player`, `GameFilters`, `fetchFilteredGames`,
+  `getGamesPageCount`, `parsePgnOpening`. `gd_gdid` is chess.com's game number. Every time class
+  and length is kept (rs7-chess: blitz and rapid, 4 moves or more).
+  `getEarliestGameDate` not copied: it only limits the web's date picker.
+### src/gameStore.ts, src/playerContext.tsx
+- A saved month goes to the table; months already on the tablet are copied in once at the start.
+  `downloadHistory` and `missingMonths`; `findGame`.
+### src/globalFilterContext.tsx, src/components/filters/* (new)
+- rs7-chess's global filters and `Filter*` components. The dropdowns drive the shared MyTab and
+  MyPopup until rs7-shared-native has MySelect / MySelectMulti.
+### src/components/GameList.tsx (new), src/app/index.tsx, src/app/game.tsx
+- rs7-chess's games table with filters above the columns, and pages, in place of the month bar and
+  rows; history button; Rating Graph button. Game review finds its game by end time.
+### src/components/charts/RatingChart.tsx, LineChart.tsx, src/app/graph.tsx (new), src/app/_layout.tsx
+- rs7-chess's Rating Graph; LineChart draws it with react-native-svg.
+### src/gameText.ts
+- Removed: only the old rows used it.
+### Checks
+- `npx tsc --noEmit` passed. Logic test against real SQLite with a stand-in file system passed:
+  schema upgrade, import, repeat import, failed database, every filter, graph calculations, 30,000
+  games. Not run on a tablet; no Android build made.
+
 ## Testing
 - [ ] Open an analysed game: a green arrow shows the engine's best move on the board, on phone and
       tablet, and changes as you step through the moves.
@@ -239,3 +316,18 @@ Still open, each needing a decision from the user: S5, S22–S24 (charts), S25, 
 - [ ] Live app, once a newer release exists: the blue update banner shows on the Games screen, and
       tapping it opens the Update screen, whose button starts the download. The test build shows
       no banner.
+
+Games list, filters and Rating Graph (section T):
+- [ ] After the update, the games already on the tablet are in the new table without a download.
+- [ ] Tap "Download N older months": progress counts up, the button goes at the end, and the list
+      and row count grow.
+- [ ] Turn the internet off part-way: a message shows, the months fetched are kept, and tapping again
+      carries on from there.
+- [ ] Player and Time change the list at once; change another filter: Refresh turns red, and a tap
+      applies it.
+- [ ] Type a From date: the dashes appear by themselves; Refresh can't be tapped until it is a date.
+- [ ] Page numbers and rows per page work; the table scrolls sideways.
+- [ ] Tap a game: Game review opens the right one, with the same Game #.
+- [ ] Rating Graph: compare the line with rs7-chess for the same player, From and Time; change
+      Granularity; tap a point to see its values.
+- [ ] Airplane mode: the list, filters, graph and Game review all still work.

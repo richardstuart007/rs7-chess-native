@@ -1,7 +1,7 @@
 //==============================================================================================
 //  1) DESCRIPTION
 //    PlayerProvider / usePlayers — the players held on the phone and the active one, shared by
-//    every screen, plus the three chess.com downloads the screens ask for.
+//    every screen, plus the four chess.com downloads the screens ask for.
 //
 //    PlayerProvider parameters:
 //      children — the app's navigator
@@ -17,6 +17,7 @@
 //      downloadMonth  — K3: downloads one month not yet on the phone
 //      refreshPlayer  — K5: the archive list again, then every held month not yet finished, and
 //                       the newest month if it is not held
+//      downloadHistory — every month not on the phone from a date on, for one or more players
 //
 //  2) NOTES
 //    Requests run one at a time, as chess.com asks. If the remembered player is no longer held,
@@ -26,6 +27,8 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
+//    2026-12-30 — downloadHistory, missingMonths; months already on the phone are written to
+//                 tgd_gamesdecon at the start (PLAN_games-analysis-app T2, T6)
 //==============================================================================================
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
@@ -33,10 +36,12 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { fetchArchivesText, fetchMonthText } from '@/chesscomRemote'
 import { checkArchives, type CheckResult } from '@/gameCheck'
 import {
+  deconstructHeldMonths,
   isMonthFinished,
   loadHeldPlayers,
   markMonthChecked,
   readActiveUsername,
+  readArchiveMonths,
   readMonthEntry,
   saveArchives,
   saveMonth,
@@ -53,6 +58,11 @@ type PlayerContextValue = {
   addPlayer: (typedName: string) => Promise<CheckResult<string>>
   downloadMonth: (username: string, monthKey: string) => Promise<CheckResult<null>>
   refreshPlayer: (username: string) => Promise<CheckResult<null>>
+  downloadHistory: (
+    usernames: string[],
+    dateFrom: string,
+    onProgress: (done: number, total: number) => void
+  ) => Promise<CheckResult<null>>
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
@@ -72,6 +82,7 @@ export function PlayerProvider(props: Props) {
     async function load() {
       const heldPlayers = loadHeldPlayers()
       const username = await readActiveUsername()
+      for (const player of heldPlayers) await deconstructHeldMonths(player)
       setPlayers(heldPlayers)
       setSavedUsername(username)
       setIsLoaded(true)
@@ -162,6 +173,37 @@ export function PlayerProvider(props: Props) {
     return result
   }
 
+  //----------------------------------------------------------------------------------------------
+  //  downloadHistory — downloads every month not on the phone, newest first, one at a time, so
+  //  an interrupted run keeps the months nearest today and carries on from there next time
+  //  Params:  usernames  — the players
+  //           dateFrom   — 'YYYY-MM-DD'; the month it is in is included
+  //           onProgress — called before each month with the months done and the total
+  //  Returns: ok, or the first readable error (the months already downloaded are kept)
+  //----------------------------------------------------------------------------------------------
+  async function downloadHistory(
+    usernames: string[],
+    dateFrom: string,
+    onProgress: (done: number, total: number) => void
+  ): Promise<CheckResult<null>> {
+    const wanted: { username: string; monthKey: string }[] = []
+    for (const username of usernames) {
+      const monthKeys = await missingMonths(players, username, dateFrom)
+      wanted.push(...monthKeys.reverse().map(monthKey => ({ username, monthKey })))
+    }
+    for (const [done, { username, monthKey }] of wanted.entries()) {
+      onProgress(done, wanted.length)
+      const stored = await fetchAndStoreMonth(username, monthKey, null)
+      if (!stored.ok) {
+        reloadPlayers()
+        return stored
+      }
+    }
+    reloadPlayers()
+    const result: CheckResult<null> = { ok: true, data: null }
+    return result
+  }
+
   const activeUsername = resolveActiveUsername(players, savedUsername)
   const value: PlayerContextValue = {
     players,
@@ -171,7 +213,8 @@ export function PlayerProvider(props: Props) {
     reloadPlayers,
     addPlayer,
     downloadMonth,
-    refreshPlayer
+    refreshPlayer,
+    downloadHistory
   }
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>
@@ -185,6 +228,21 @@ export function usePlayers(): PlayerContextValue {
   const value = useContext(PlayerContext)
   if (value === null) throw new Error('usePlayers must be used inside PlayerProvider')
   return value
+}
+
+//----------------------------------------------------------------------------------
+//  missingMonths — the months chess.com has for a player that are not on the phone
+//  Params:  players  — the held players
+//           username — the player
+//           dateFrom — 'YYYY-MM-DD'; earlier months are left out
+//  Returns: the month keys, oldest first
+//----------------------------------------------------------------------------------
+export async function missingMonths(players: HeldPlayer[], username: string, dateFrom: string): Promise<string[]> {
+  const archiveMonths = await readArchiveMonths(username)
+  const heldMonths = players.find(player => player.username === username)?.months ?? []
+  const firstMonth = dateFrom.slice(0, 7)
+  const monthKeys = archiveMonths.filter(monthKey => monthKey >= firstMonth && !heldMonths.includes(monthKey))
+  return monthKeys
 }
 
 //----------------------------------------------------------------------------------

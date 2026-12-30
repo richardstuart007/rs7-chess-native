@@ -6,7 +6,10 @@
 //      loadHeldPlayers   — every player on the phone, with the months held
 //      saveArchives      — checks and stores a player's archive list
 //      readArchiveMonths — the months a player's stored archive list names
-//      saveMonth         — checks and stores one month, and notes its ETag and download time
+//      saveMonth         — checks and stores one month, notes its ETag and download time, and
+//                          writes its games to tgd_gamesdecon
+//      deconstructHeldMonths — writes months already on the phone to tgd_gamesdecon
+//      findGame          — one stored game
 //      markMonthChecked  — notes that chess.com said a month is unchanged (304)
 //      readMonth         — one stored month's games
 //      readMonthEntry    — one month's index.json entry (ETag, downloaded at)
@@ -27,12 +30,15 @@
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
 //    2026-12-26 — rs7_ch_settings.json also holds analysis_depth / analysis_threads;
 //                 writeActiveUsername keeps the other settings (PLAN_analysis-board T1)
+//    2026-12-30 — a month's games also go to tgd_gamesdecon (saveMonth, deconstructHeldMonths);
+//                 findGame (PLAN_games-analysis-app T2)
 //==============================================================================================
 
 import { Directory, File, Paths } from 'expo-file-system'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { ANALYSIS_DEPTH_CHOICES, ANALYSIS_THREADS, ANALYSIS_THREADS_CHOICES, STOCKFISH_REANALYZE_DEFAULT_DEPTH } from '@/constants'
+import { deconstructGames_Player } from '@/deconstructGames_Player'
 import { checkArchives, checkMonth, type CheckResult } from '@/gameCheck'
 import type { ChesscomGame, HeldPlayer, MonthIndex, MonthIndexEntry } from '@/types'
 
@@ -124,8 +130,45 @@ export async function saveMonth(
   if (!checked.ok) return checked
   const saved = await writePlayerFile(username, `${monthKey}.json`, text)
   if (!saved.ok) return saved
-  await writeMonthEntry(username, monthKey, { etag, downloaded_at: Date.now() })
+  const { ok: is_deconstructed } = await deconstructGames_Player(username, checked.data)
+  await writeMonthEntry(username, monthKey, { etag, downloaded_at: Date.now(), is_deconstructed })
   return checked
+}
+
+//----------------------------------------------------------------------------------
+//  deconstructHeldMonths — writes a player's months already on the phone to tgd_gamesdecon,
+//  once each; a month the database failed on is tried again next time
+//  Params:  player — the player, with the months held
+//----------------------------------------------------------------------------------
+export async function deconstructHeldMonths({ username, months }: HeldPlayer): Promise<void> {
+  const index = await readIndex(username)
+  for (const monthKey of months) {
+    const entry = index[monthKey] ?? { etag: null, downloaded_at: 0 }
+    if (entry.is_deconstructed) continue
+    const games = await readMonth(username, monthKey)
+    if (games === null) continue
+    const { ok } = await deconstructGames_Player(username, games)
+    if (ok) await writeMonthEntry(username, monthKey, { ...entry, is_deconstructed: true })
+  }
+}
+
+//----------------------------------------------------------------------------------
+//  findGame — one stored game, from the month it ended in; a game that ended close to
+//  midnight may be in the month before or after
+//  Params:  username — the player
+//           url      — the game's chess.com url
+//           end_time — when it ended (seconds since 1970)
+//  Returns: the game, or null when it is not on the phone
+//----------------------------------------------------------------------------------
+export async function findGame(username: string, url: string, end_time: number): Promise<ChesscomGame | null> {
+  const ended = new Date(end_time * 1000)
+  for (const monthOffset of [0, -1, 1]) {
+    const monthStart = new Date(Date.UTC(ended.getUTCFullYear(), ended.getUTCMonth() + monthOffset, 1))
+    const monthGames = await readMonth(username, monthStart.toISOString().slice(0, 7))
+    const found = monthGames?.find(game => game.url === url)
+    if (found !== undefined) return found
+  }
+  return null
 }
 
 //----------------------------------------------------------------------------------
@@ -135,8 +178,8 @@ export async function saveMonth(
 //----------------------------------------------------------------------------------
 export async function markMonthChecked(username: string, monthKey: string): Promise<void> {
   const entry = await readMonthEntry(username, monthKey)
-  const etag = entry?.etag ?? null
-  await writeMonthEntry(username, monthKey, { etag, downloaded_at: Date.now() })
+  const held = entry ?? { etag: null }
+  await writeMonthEntry(username, monthKey, { ...held, downloaded_at: Date.now() })
 }
 
 //----------------------------------------------------------------------------------

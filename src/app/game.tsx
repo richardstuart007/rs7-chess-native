@@ -13,8 +13,8 @@
 //      tablet sideways — that column, the Moves table, then the tabs, side by side
 //
 //    Parameters (route params, from the Games list):
-//      username — the active player (lower case)
-//      month    — the month file the game is in ('YYYY-MM')
+//      username — the game's player (gd_player, lower case)
+//      end_time — when the game ended (gd_end_time): finds the month file it is in
 //      url      — the game's chess.com url (its key in that file)
 //
 //  2) NOTES
@@ -72,6 +72,7 @@
 //                 read and filled; move labels as rs7-chess ('12.Nf3')
 //                 (PLAN_move-pieces-analyse-variations)
 //    2026-12-30 — best-move arrow; the better move in the eval line (PLAN_games-analysis-app G10)
+//    2026-12-30 — route param end_time in place of month (PLAN_games-analysis-app T5)
 //==============================================================================================
 
 import { Chess, type Square } from 'chess.js'
@@ -119,7 +120,7 @@ import { truncateFen } from '@/fen'
 import { formatCp } from '@/formatCp'
 import { applyPositionAnalysis, loadGameEvals, mergeGameEvalRows } from '@/gameEvals'
 import { gameIdFromUrl, gamePositionFens, readGamePlies, type GamePlies } from '@/gamePositions'
-import { readAnalysisChoices, readMonth, writeAnalysisChoice } from '@/gameStore'
+import { findGame, readAnalysisChoices, writeAnalysisChoice } from '@/gameStore'
 import { buildPlyReviews, type PlyReview } from '@/moveReview'
 import { normalizeTermination, parsePgnHeaders } from '@/parsePgn'
 import { saveGameEvals } from '@/resultStore'
@@ -127,7 +128,7 @@ import type { ChesscomGame, InfiniteAnalysisUpdate, MultiPvResult, PoseEvals, ta
 
 type RouteParams = {
   username: string
-  month: string
+  end_time: string
   url: string
 }
 
@@ -177,13 +178,12 @@ export default function GameReviewScreen() {
   const windowSize = useWindowDimensions()
   const isTablet = useIsTablet()
 
-  const { username, month, url } = useLocalSearchParams<RouteParams>()
+  const { username, end_time, url } = useLocalSearchParams<RouteParams>()
   const gameId = gameIdFromUrl(url)
 
   useEffect(() => {
     async function load() {
-      const monthGames = await readMonth(username, month)
-      const found = monthGames?.find(monthGame => monthGame.url === url) ?? null
+      const found = await findGame(username, url, Number(end_time))
       if (found === null) {
         setMessage('This game is no longer on the phone.')
         return
@@ -208,7 +208,7 @@ export default function GameReviewScreen() {
       await loadPoseEvals(fens)
     }
     load()
-  }, [username, month, url, gameId])
+  }, [username, end_time, url, gameId])
 
   //
   //  The Depth and Threads last chosen (T1)

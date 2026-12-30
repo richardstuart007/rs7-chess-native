@@ -2,7 +2,7 @@
 //  1) DESCRIPTION
 //    RootLayout — the app's navigator: a stack of the Games screen (index), the Player screen
 //    and the engine test, inside PlayerProvider (every screen shares the players held and the
-//    active player). Every screen has the same top bar: MyAppBar, the app name in white on lime
+//    active player) and GlobalFilterProvider (the filters every screen shares). Every screen has the same top bar: MyAppBar, the app name in white on lime
 //    green; in the test build "(test)" follows the name and the bar is dark red.
 //
 //  2) NOTES
@@ -35,6 +35,7 @@
 //                 opened by a long press on the app name; orientation failure logged with
 //                 write_logging (PLAN_use-shared-native)
 //    2026-12-30 — update screen (PLAN_games-analysis-app S30)
+//    2026-12-30 — graph screen; GlobalFilterProvider (PLAN_games-analysis-app T4, T7)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -53,6 +54,7 @@ import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { APP_BAR_COLOR, DATABASE_NAME, SCHEMA_STEPS, TEST_BUILD } from '@/constants'
 import { useIsTablet } from '@/deviceLayout'
+import { GlobalFilterProvider } from '@/globalFilterContext'
 import { PlayerProvider } from '@/playerContext'
 
 const APP_NAME = TEST_BUILD ? 'rs7 Chess (test)' : 'rs7 Chess'
@@ -109,16 +111,19 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <PlayerProvider>
-        <StatusBar style='light' />
-        <Stack screenOptions={SCREEN_OPTIONS}>
-          <Stack.Screen name='index' options={{ title: APP_NAME }} />
-          <Stack.Screen name='players' options={{ title: 'Players' }} />
-          <Stack.Screen name='engine-test' options={{ title: 'Engine test' }} />
-          <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
-          <Stack.Screen name='game' options={{ title: 'Game review' }} />
-          <Stack.Screen name='owner' options={{ title: 'Owner' }} />
-          <Stack.Screen name='update' options={{ title: 'Update rs7 Chess' }} />
-        </Stack>
+        <GlobalFilterProvider>
+          <StatusBar style='light' />
+          <Stack screenOptions={SCREEN_OPTIONS}>
+            <Stack.Screen name='index' options={{ title: APP_NAME }} />
+            <Stack.Screen name='players' options={{ title: 'Players' }} />
+            <Stack.Screen name='engine-test' options={{ title: 'Engine test' }} />
+            <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
+            <Stack.Screen name='game' options={{ title: 'Game review' }} />
+            <Stack.Screen name='graph' options={{ title: 'Rating Graph' }} />
+            <Stack.Screen name='owner' options={{ title: 'Owner' }} />
+            <Stack.Screen name='update' options={{ title: 'Update rs7 Chess' }} />
+          </Stack>
+        </GlobalFilterProvider>
       </PlayerProvider>
     </GestureHandlerRootView>
   )

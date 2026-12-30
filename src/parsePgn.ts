@@ -6,6 +6,7 @@
 //
 //    Exports:
 //      parsePgnHeaders      — eco, ecoUrl, openingName and termination from a PGN
+//      parsePgnOpening      — the game's moves without clocks and move numbers
 //      normalizeTermination — chess.com's termination text as rs7-chess's short label
 //
 //  2) NOTES
@@ -14,6 +15,7 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: copied from rs7-chess (PLAN_analysis-board)
+//    2026-12-30 — parsePgnOpening, copied from rs7-chess (PLAN_games-analysis-app T2)
 //==============================================================================================
 
 export type PgnHeaders = {
@@ -35,6 +37,25 @@ export function parsePgnHeaders(pgn: string): PgnHeaders {
   const openingName = extractOpeningName(ecoUrl)
   const headers: PgnHeaders = { eco, ecoUrl, openingName, termination }
   return headers
+}
+
+//----------------------------------------------------------------------------------
+//  parsePgnOpening — extract first N half-moves from a PGN string
+//  Params:  pgn       — the game's PGN
+//           halfMoves — how many half-moves of the opening to keep (default 999)
+//  Returns: the game's opening moves
+//----------------------------------------------------------------------------------
+export function parsePgnOpening(pgn: string, halfMoves: number = 999): string {
+  const moveText = pgn.replace(/\[[\s\S]*?\]\s*/g, '').trim()
+  const cleaned = moveText
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/\$\d+/g, '')
+    .replace(/1-0|0-1|1\/2-1\/2|\*/g, '')
+    .replace(/\d+\.{1,3}/g, '')
+    .trim()
+  const moves = cleaned.split(/\s+/).filter(move => move.length > 0)
+  const openingMoves = moves.slice(0, halfMoves).join(' ')
+  return openingMoves
 }
 
 //----------------------------------------------------------------------------------

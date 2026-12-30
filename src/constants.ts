@@ -17,6 +17,10 @@
 //                    edit or renumber a released step; add a new one. The FEN store, rs7-chess's
 //                    tables and columns: tpos_positions (one row per position) and
 //                    tpose_positions_eval (its score)
+//                    tgd_gamesdecon: one row per game, for the games list and the charts. Left
+//                    out: gd_pgn (the downloaded month files hold it), gd_positions_purged and
+//                    gd_final_eval (rs7-chess's pipeline only)
+//    GAMES_INSERT_CHUNK_SIZE — games written to tgd_gamesdecon in one statement
 //    MIN_ANALYSIS_MOVE_Player — positions before this move number are not kept in the FEN store
 //                    (opening theory): 4, rs7-chess's name and value
 //
@@ -30,7 +34,7 @@
 //    SET_BOX_COLOR     — light blue: BlueBox (the active player) and the player in use on the
 //                        Player screen (text on it is black)
 //    SET_BUTTON_COLOR  — blue: BlueBox's and player rows' outline and buttons
-//    SCORE_COLOR_GOOD / _FAIR / _POOR — green / amber / red: the Win / Draw / Loss badges
+//    SCORE_COLOR_GOOD  — green: the matching rows on the Compare screen
 //
 //    chess.com (PLAN_chesscom-download):
 //    CHESSCOM_API_BASE_URL     — chess.com's public player API; a player's archive list is
@@ -102,6 +106,27 @@
 //                             rs7-chess's game board types inline (ChessBoardView_shared
 //                             boardStyle '480px'); the phone's board is full width
 //
+//    Games list, filters and Rating Graph (rs7-chess's names and values):
+//    INCLUDED_TIME_CLASSES_Player / TIME_CLASSES_Player / getPlayerTimeClasses — the time classes
+//                             the Rating Graph offers, per player
+//    DEFAULT_DATE_FROM_Player — the From date until one is set; also how far back the history
+//                             button downloads
+//    DEFAULT_GRAPH_LIMIT / _GRANULARITY / _TIME_CLASS — the Rating Graph's Records (0 = All),
+//                             Granularity and Time to start with
+//    GRAPH_LIMIT_OPTIONS, OPTIONS_COLOR, OPTIONS_TIME_CLASS, OPTIONS_RESULT, OPTIONS_TERMINATION —
+//                             the filters' choices
+//    GAME_LIST_ROWS_DEFAULT_Player / GAME_LIST_ROWS_OPTIONS_Player — games per page
+//    PLACEHOLDER_TEXT_FILTER — the hint in an empty text filter
+//    GLOBAL_FILTER_BORDER_COLOR — purple-400: the outline of a filter shared by every screen
+//                             (rs7-chess's GLOBAL_FILTER_BORDER_CLASS)
+//    GAME_LIST_COLUMN_WIDTHS — the games table's column widths (dp)
+//    RESULT_COLORS / OPP_RATING_COLORS — green-600 / red-600 / gray-500 for the result; the
+//                             opponent's rating red-500 when a weaker player won, blue-500 when a
+//                             stronger one lost
+//    PLAYER_COLORS / GRAPH_HEIGHT / GRAPH_GRID_COLOR — the Rating Graph's lines, height and grid
+//    FILTER_BUTTON_SIZE / FILTER_PENDING_COLOR — the filter buttons; red-500 while a changed
+//                             filter waits for Refresh
+//
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
 //    2026-12-23 — start position replaced by the position after move 5 of the same game (E-R0b)
@@ -140,6 +165,8 @@
 //                 VARIATION_COLORS added (PLAN_move-pieces-analyse-variations)
 //    2026-12-30 — ANDROID_APK_URL, GITHUB_LATEST_RELEASE_URL and BEST_MOVE_ARROW_COLOR added
 //                 (PLAN_games-analysis-app S30, G10)
+//    2026-12-30 — SCHEMA_STEPS 3 (tgd_gamesdecon), and the games list, filter and Rating Graph
+//                 values added (PLAN_games-analysis-app T)
 //==============================================================================================
 
 import type { SchemaStep } from 'rs7-shared-native/structures'
@@ -176,8 +203,38 @@ export const SCHEMA_STEPS: SchemaStep[] = [
       pose_depth INTEGER,
       pose_best_move TEXT
     )`
+  },
+  {
+    step: 3,
+    description: 'tgd_gamesdecon',
+    sql: `CREATE TABLE tgd_gamesdecon (
+      gd_gdid INTEGER PRIMARY KEY,
+      gd_white_username TEXT NOT NULL,
+      gd_black_username TEXT NOT NULL,
+      gd_white_rating INTEGER NOT NULL,
+      gd_black_rating INTEGER NOT NULL,
+      gd_player TEXT NOT NULL,
+      gd_player_color TEXT NOT NULL,
+      gd_player_result TEXT NOT NULL,
+      gd_opponent_username TEXT NOT NULL,
+      gd_opponent_rating INTEGER NOT NULL,
+      gd_time_class TEXT NOT NULL,
+      gd_time_control TEXT,
+      gd_is_rated INTEGER NOT NULL DEFAULT 1,
+      gd_termination TEXT,
+      gd_end_time INTEGER NOT NULL,
+      gd_eco_code TEXT,
+      gd_opening_name TEXT,
+      gd_game_url TEXT,
+      gd_opening_moves TEXT,
+      gd_chesscom_uuid TEXT
+    );
+    CREATE UNIQUE INDEX idx_tgd_chesscom_uuid ON tgd_gamesdecon (gd_chesscom_uuid);
+    CREATE INDEX idx_tgd_end_time ON tgd_gamesdecon (gd_end_time DESC);
+    CREATE INDEX idx_tgd_player ON tgd_gamesdecon (gd_player)`
   }
 ]
+export const GAMES_INSERT_CHUNK_SIZE = 100
 export const MIN_ANALYSIS_MOVE_Player = 4
 
 export const APP_BAR_COLOR = '#4d7c0f'
@@ -192,8 +249,6 @@ export const SET_BOX_COLOR = '#BFDBFE'
 export const SET_BUTTON_COLOR = '#1d4ed8'
 
 export const SCORE_COLOR_GOOD = '#15803d'
-export const SCORE_COLOR_FAIR = '#b45309'
-export const SCORE_COLOR_POOR = '#b91c1c'
 
 export const CHESSCOM_API_BASE_URL = 'https://api.chess.com/pub/player/'
 
@@ -267,3 +322,75 @@ export const APP_BUTTON_DISABLED_COLOR = '#6b7280'
 export const EVAL_NEGATIVE_COLOR = '#dc2626'
 export const EVAL_POSITIVE_COLOR = '#111827'
 export const EVAL_DEPTH_COLOR = '#9ca3af'
+
+export const INCLUDED_TIME_CLASSES_Player = ['blitz', 'rapid']
+export const TIME_CLASSES_Player: Record<string, string[]> = {
+  stricade: ['blitz'],
+  astarrboy: ['blitz', 'rapid']
+}
+export const DEFAULT_DATE_FROM_Player = '2024-01-01'
+export const DEFAULT_GRAPH_LIMIT = 0
+export const DEFAULT_GRAPH_GRANULARITY = 'week'
+export const DEFAULT_GRAPH_TIME_CLASS = 'blitz'
+export const GRAPH_LIMIT_OPTIONS = [
+  { value: '1000', label: '1,000' },
+  { value: '10000', label: '10,000' },
+  { value: '0', label: 'All' }
+]
+export const OPTIONS_COLOR = [{ value: '', label: 'All' }, { value: 'white', label: 'white' }, { value: 'black', label: 'black' }]
+export const OPTIONS_TIME_CLASS = [{ value: '', label: 'All' }, { value: 'blitz', label: 'blitz' }, { value: 'rapid', label: 'rapid' }]
+export const OPTIONS_RESULT = [
+  { value: '', label: 'All' },
+  { value: 'win', label: 'win' },
+  { value: 'loss', label: 'loss' },
+  { value: 'draw', label: 'draw' }
+]
+export const OPTIONS_TERMINATION = [
+  'Resignation',
+  'Checkmate',
+  'Time',
+  'Repetition',
+  'Agreement',
+  'Stalemate',
+  'Insufficient',
+  '50 Moves',
+  'Timeout',
+  'Abandoned'
+]
+export const GAME_LIST_ROWS_DEFAULT_Player = 20
+export const GAME_LIST_ROWS_OPTIONS_Player = [10, 15, 20, 50] as const
+export const PLACEHOLDER_TEXT_FILTER = 'Filter...'
+export const GLOBAL_FILTER_BORDER_COLOR = '#c084fc'
+export const GAME_LIST_COLUMN_WIDTHS = {
+  number: 44,
+  player: 100,
+  date: 112,
+  gdid: 116,
+  color: 76,
+  timeClass: 76,
+  opponent: 150,
+  opponentRating: 124,
+  myRating: 72,
+  result: 68,
+  termination: 116,
+  opening: 280,
+  eco: 60,
+  action: 84
+} as const
+export const RESULT_COLORS: Record<string, string> = { win: '#16a34a', loss: '#dc2626', draw: '#6b7280' }
+export const OPP_RATING_COLORS = { lostToWeaker: '#ef4444', beatStronger: '#3b82f6' }
+export const PLAYER_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea']
+export const GRAPH_HEIGHT = 300
+export const GRAPH_GRID_COLOR = '#f0f0f0'
+export const FILTER_BUTTON_SIZE = { paddingVertical: 6, paddingHorizontal: 10, fontSize: 13, minHeight: 36 } as const
+export const FILTER_PENDING_COLOR = '#ef4444'
+
+//----------------------------------------------------------------------------------
+//  getPlayerTimeClasses — per-player allowed time classes, falls back to the global default
+//  Params:  player — the player's username
+//  Returns: the player's time classes, or INCLUDED_TIME_CLASSES_Player when there is no override
+//----------------------------------------------------------------------------------
+export function getPlayerTimeClasses(player: string): string[] {
+  const timeClasses = TIME_CLASSES_Player[player.toLowerCase()] ?? INCLUDED_TIME_CLASSES_Player
+  return timeClasses
+}

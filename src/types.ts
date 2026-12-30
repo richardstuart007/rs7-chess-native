@@ -18,13 +18,16 @@
 //
 //    The phone's own records (PLAN_chesscom-download K4):
 //    MonthIndexEntry — one month on the phone: its ETag from chess.com (null when none) and when
-//                      it was downloaded (or last confirmed unchanged), in ms since 1970
+//                      it was downloaded (or last confirmed unchanged), in ms since 1970;
+//                      is_deconstructed once its games are in tgd_gamesdecon
 //    MonthIndex      — index.json: month key ('YYYY-MM') → MonthIndexEntry
 //    HeldPlayer      — a player on the phone: username (lower case) and the month keys held,
 //                      oldest first
 //
 //    Engine compare (PLAN_engine-compare; rs7-chess's column names kept):
 //    table_GamesDecon — the compare game's tgd_gamesdecon row (src/data/compareGame.json)
+//    table_GamesDeconRow — a tgd_gamesdecon row on the phone (SCHEMA_STEPS 3): rs7-chess's
+//                      columns without gd_pgn; gd_is_rated is 1 or 0 (SQLite)
 //    table_GameEvals  — one tgev_game_evals row, rs7-chess's columns (gev_cp from White's side;
 //                      gev_gevid / gev_gdid left out): the compare game's saved rows and, since
 //                      2026-12-26, the rows Game review stores (gev_best_line / gev_cp_change
@@ -65,6 +68,7 @@
 //                 (PLAN_analysis-start-move T3)
 //    2026-12-26 — MultiPvResult, InfiniteAnalysisUpdate (PLAN_analysis-board)
 //    2026-12-30 — PoseEval, PoseEvals (PLAN_move-pieces-analyse-variations)
+//    2026-12-30 — table_GamesDeconRow; MonthIndexEntry.is_deconstructed (PLAN_games-analysis-app T)
 //==============================================================================================
 
 export type EngineLink = {
@@ -122,6 +126,7 @@ export type ChesscomMonth = {
 export type MonthIndexEntry = {
   etag: string | null
   downloaded_at: number
+  is_deconstructed?: boolean
 }
 
 export type MonthIndex = Record<string, MonthIndexEntry>
@@ -149,6 +154,13 @@ export type table_GamesDecon = {
   gd_opening_name: string | null
   gd_game_url: string | null
   gd_pgn: string | null
+}
+
+export type table_GamesDeconRow = Omit<table_GamesDecon, 'gd_pgn'> & {
+  gd_is_rated: number
+  gd_termination: string | null
+  gd_opening_moves: string | null
+  gd_chesscom_uuid: string | null
 }
 
 export type table_GameEvals = {

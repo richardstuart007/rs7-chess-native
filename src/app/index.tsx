@@ -1,26 +1,21 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    GamesScreen — the app's home screen: the active player in a MyBlueBox (tap → Player screen),
-//    the month bar (◀ Previous, the month, Next ▶), a line with the number of games and when the
-//    month was downloaded plus Refresh, then the month's games in a MyListBox, newest first. At the
-//    bottom the installed app version and links to the engine compare and the engine test. An
-//    update banner is at the top when a newer live release exists.
+//    GamesScreen — the app's home screen: the player shown in a MyBlueBox (tap → Player screen); a
+//    line with the months on the tablet, the Rating Graph button, the history button (only while
+//    older months are missing) and Refresh; then GameList, every game that matches the filters.
+//    At the bottom the installed app version and links to the engine compare and the engine test.
+//    An update banner is at the top when a newer live release exists.
 //
 //  2) NOTES
-//    No player yet → the Player screen opens in place of this one. The first month shown is the
-//    newest month in the player's archive list (K2). Previous / Next step through the archive
-//    list's months only (K3); a month not on the phone is downloaded on the way (offline: a
-//    message, and the screen stays on its month). Refresh follows K5 and then shows the newest
-//    month if that was the one on screen, else stays on the same month. Games whose rules are not
-//    'chess' are not shown (K6). Tapping a game opens Game review for it (player, month and the
-//    game's url passed as route params).
+//    No player yet → the Player screen opens in place of this one. The buttons work for the
+//    player filtered on, or for every player when the Player filter is All. Refresh follows K5
+//    (months that can still change, and the newest). The history button downloads every month from
+//    the From date on that is not on the tablet, newest first; if it is interrupted, the months
+//    fetched are kept and it carries on from there. Games whose rules are not 'chess' are not
+//    kept (K6). Tapping a game opens Game review for it.
 //
 //    The update check is made once, when the app opens, in the live Android app only (not the test
 //    build); with no internet there is simply no banner.
-//
-//    Row texts: '<opponent> (<rating>)'; '<date> · <colour> · <time class> <control> · <own
-//    rating>' (chess.com gives the rating after the game, so this is the player's new grade); a
-//    badge from the player's own result (gameText.ts resultBadge).
 //
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download); the engine test screen moved
@@ -33,47 +28,40 @@
 //    2026-12-30 — rows: no 'v' before the opponent; the player's own new grade added
 //                 (PLAN_games-list-grade)
 //    2026-12-30 — update banner, as rs7-bridgequiz-native (PLAN_games-analysis-app S30)
+//    2026-12-30 — GameList (all games, in pages, with filters) in place of the month bar and
+//                 rows; the history and Rating Graph buttons (PLAN_games-analysis-app T5–T7)
 //==============================================================================================
 
 import { router } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { appVersion, isNewerVersion, latestReleaseVersion } from 'rs7-shared-native/appVersion'
 import MyBlueBox from 'rs7-shared-native/MyBlueBox'
-import MyListBox from 'rs7-shared-native/MyListBox'
-import MyListRow, { type MyListRowResult } from 'rs7-shared-native/MyListRow'
 import MyScreenScroll from 'rs7-shared-native/MyScreenScroll'
 import MyUpdateBanner from 'rs7-shared-native/MyUpdateBanner'
 
 import AppButton from '@/components/AppButton'
-import { APP_BAR_COLOR, APP_FONTS, GITHUB_LATEST_RELEASE_URL, SET_BUTTON_COLOR, TEST_BUILD } from '@/constants'
-import { readArchiveMonths, readMonth, readMonthEntry } from '@/gameStore'
-import { resultBadge, timeControlText } from '@/gameText'
-import { usePlayers } from '@/playerContext'
-import type { ChesscomGame, MonthIndexEntry } from '@/types'
-
-//
-//  The only `rules` value shown (K6): standard chess
-//
-const STANDARD_RULES = 'chess'
-
-type GameRowView = {
-  key: string
-  title: string
-  detail: string
-  result: MyListRowResult
-}
+import GameList from '@/components/GameList'
+import { APP_FONTS, DEFAULT_DATE_FROM_Player, GITHUB_LATEST_RELEASE_URL, SET_BUTTON_COLOR, TEST_BUILD } from '@/constants'
+import { useGlobalFilter } from '@/globalFilterContext'
+import { missingMonths, usePlayers } from '@/playerContext'
+import type { table_GamesDeconRow } from '@/types'
 
 export default function GamesScreen() {
-  const [monthKeys, setMonthKeys] = useState<string[]>([])
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
-  const [games, setGames] = useState<ChesscomGame[]>([])
-  const [monthEntry, setMonthEntry] = useState<MonthIndexEntry | null>(null)
-  const [isBusy, setIsBusy] = useState(false)
+  const [missingCount, setMissingCount] = useState(0)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [historyText, setHistoryText] = useState<string | null>(null)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const [message, setMessage] = useState('')
   const [latestVersion, setLatestVersion] = useState<string | null>(null)
 
-  const { activeUsername, isLoaded, downloadMonth, refreshPlayer } = usePlayers()
+  const { players, activeUsername, isLoaded, refreshPlayer, downloadHistory } = usePlayers()
+  const [playerFilter] = useGlobalFilter('player')
+  const [rawDateFromFilter] = useGlobalFilter('dateFrom')
+  const dateFromFilter = rawDateFromFilter || DEFAULT_DATE_FROM_Player
+
+  const usernames = useMemo(() => players.map(player => player.username), [players])
+  const shownUsernames = useMemo(() => (playerFilter ? [playerFilter] : usernames), [playerFilter, usernames])
 
   useEffect(() => {
     async function checkForUpdate() {
@@ -88,71 +76,66 @@ export default function GamesScreen() {
     if (isLoaded && activeUsername === null) router.replace('/players')
   }, [isLoaded, activeUsername])
 
+  //
+  //  How many older months the history button would download
+  //
   useEffect(() => {
-    async function load() {
-      if (activeUsername === null) return
-      const heldMonthKeys = await readArchiveMonths(activeUsername)
-      setMonthKeys(heldMonthKeys)
-      setSelectedMonth(null)
-      setGames([])
-      setMonthEntry(null)
-      setMessage('')
-      const newestMonth = heldMonthKeys[heldMonthKeys.length - 1]
-      if (newestMonth !== undefined) await goToMonth(activeUsername, newestMonth)
-    }
-    load()
-  }, [activeUsername])
+    let cancelled = false
 
-  //----------------------------------------------------------------------------------------------
-  //  goToMonth — shows one month, downloading it first when it is not on the phone (K3)
-  //  Params:  username — the player
-  //           monthKey — 'YYYY-MM'
-  //----------------------------------------------------------------------------------------------
-  async function goToMonth(username: string, monthKey: string): Promise<void> {
-    setMessage('')
-    let monthGames = await readMonth(username, monthKey)
-    if (monthGames === null) {
-      setIsBusy(true)
-      const downloaded = await downloadMonth(username, monthKey)
-      setIsBusy(false)
-      if (!downloaded.ok) {
-        setMessage(downloaded.error)
-        return
+    async function countMissing() {
+      let count = 0
+      for (const username of shownUsernames) {
+        const monthKeys = await missingMonths(players, username, dateFromFilter)
+        count += monthKeys.length
       }
-      monthGames = await readMonth(username, monthKey)
+      if (!cancelled) setMissingCount(count)
     }
-    const entry = await readMonthEntry(username, monthKey)
-    setSelectedMonth(monthKey)
-    setGames(monthGames ?? [])
-    setMonthEntry(entry)
-  }
+    countMissing()
+    return () => {
+      cancelled = true
+    }
+  }, [players, shownUsernames, dateFromFilter])
+
+  //
+  //  A download changes the months held, so the list is read again
+  //
+  useEffect(() => {
+    setRefreshNonce(nonce => nonce + 1)
+  }, [players])
 
   //----------------------------------------------------------------------------------------------
-  //  handleStep — Previous (-1) or Next (+1) through the archive list's months
-  //  Params:  step — -1 or +1
-  //----------------------------------------------------------------------------------------------
-  async function handleStep(step: number): Promise<void> {
-    if (activeUsername === null || selectedMonth === null) return
-    const targetMonth = monthKeys[monthKeys.indexOf(selectedMonth) + step]
-    if (targetMonth !== undefined) await goToMonth(activeUsername, targetMonth)
-  }
-
-  //----------------------------------------------------------------------------------------------
-  //  handleRefresh — K5, then the newest month if it was on screen, else the same month
+  //  handleRefresh — K5 for each player shown; stops at the first error
   //----------------------------------------------------------------------------------------------
   async function handleRefresh(): Promise<void> {
-    if (activeUsername === null) return
-    const wasNewest = selectedMonth === null || selectedMonth === monthKeys[monthKeys.length - 1]
-    setIsBusy(true)
+    setIsRefreshing(true)
     setMessage('')
-    const refreshed = await refreshPlayer(activeUsername)
-    setIsBusy(false)
-    const heldMonthKeys = await readArchiveMonths(activeUsername)
-    setMonthKeys(heldMonthKeys)
-    const newestMonth = heldMonthKeys[heldMonthKeys.length - 1]
-    const targetMonth = wasNewest ? newestMonth : (selectedMonth ?? newestMonth)
-    if (targetMonth !== undefined) await goToMonth(activeUsername, targetMonth)
-    if (!refreshed.ok) setMessage(refreshed.error)
+    for (const username of shownUsernames) {
+      const refreshed = await refreshPlayer(username)
+      if (!refreshed.ok) {
+        setMessage(refreshed.error)
+        break
+      }
+    }
+    setIsRefreshing(false)
+  }
+
+  //----------------------------------------------------------------------------------------------
+  //  handleHistory — downloads the older months of each player shown, with progress
+  //----------------------------------------------------------------------------------------------
+  async function handleHistory(): Promise<void> {
+    setMessage('')
+    const downloaded = await downloadHistory(shownUsernames, dateFromFilter, showHistoryProgress)
+    setHistoryText(null)
+    if (!downloaded.ok) setMessage(`${downloaded.error} The months already downloaded are kept.`)
+  }
+
+  //----------------------------------------------------------------------------------------------
+  //  showHistoryProgress — the history button's text while it runs
+  //  Params:  done  — months downloaded
+  //           total — months to download
+  //----------------------------------------------------------------------------------------------
+  function showHistoryProgress(done: number, total: number): void {
+    setHistoryText(`Downloading ${done + 1} of ${total}…`)
   }
 
   //----------------------------------------------------------------------------------------------
@@ -163,12 +146,20 @@ export default function GamesScreen() {
   }
 
   //----------------------------------------------------------------------------------------------
-  //  openGame — opens Game review for one of the month's games
-  //  Params:  url — the game's chess.com url (its key in the month file)
+  //  openGame — opens Game review for a game
+  //  Params:  row — the game
   //----------------------------------------------------------------------------------------------
-  function openGame(url: string): void {
-    if (activeUsername === null || selectedMonth === null) return
-    router.push({ pathname: '/game', params: { username: activeUsername, month: selectedMonth, url } })
+  function openGame(row: table_GamesDeconRow): void {
+    const { gd_player, gd_end_time, gd_game_url } = row
+    if (gd_game_url === null) return
+    router.push({ pathname: '/game', params: { username: gd_player, end_time: String(gd_end_time), url: gd_game_url } })
+  }
+
+  //----------------------------------------------------------------------------------------------
+  //  openGraph — opens the Rating Graph
+  //----------------------------------------------------------------------------------------------
+  function openGraph(): void {
+    router.push('/graph')
   }
 
   //----------------------------------------------------------------------------------------------
@@ -192,17 +183,15 @@ export default function GamesScreen() {
     router.push('/compare')
   }
 
-  const username = activeUsername ?? ''
-  const selectedIndex = selectedMonth === null ? -1 : monthKeys.indexOf(selectedMonth)
-  const isPreviousDisabled = isBusy || selectedIndex <= 0
-  const isNextDisabled = isBusy || selectedIndex < 0 || selectedIndex >= monthKeys.length - 1
-  const monthTitle = selectedMonth === null ? '' : monthTitleText(selectedMonth)
-  const gameRows = buildGameRows(games, username)
-  const statusText = statusLineText(gameRows.length, monthEntry)
-  const refreshLabel = isBusy ? 'Downloading…' : 'Refresh'
-  const showMonth = selectedMonth !== null
-  const showNoGames = showMonth && gameRows.length === 0
-  const showGames = gameRows.length > 0
+  const playerTitle = playerFilter || 'All'
+  const heldCount = players.filter(player => shownUsernames.includes(player.username)).reduce((sum, player) => sum + player.months.length, 0)
+  const statusText = `${monthsText(heldCount)} downloaded`
+  const isDownloadingHistory = historyText !== null
+  const isBusy = isRefreshing || isDownloadingHistory
+  const refreshLabel = isRefreshing ? 'Downloading…' : 'Refresh'
+  const historyLabel = historyText ?? `Download ${olderMonthsText(missingCount)}`
+  const showHistory = missingCount > 0 || isDownloadingHistory
+  const showGames = usernames.length > 0
   const showMessage = message !== ''
   const installedVersion = appVersion()
   const versionText = `Version ${installedVersion}`
@@ -213,29 +202,18 @@ export default function GamesScreen() {
     <MyScreenScroll>
       {showUpdateBanner && <MyUpdateBanner latestVersion={bannerVersion} onPress={openUpdate} />}
       <Pressable onPress={openPlayers} accessibilityRole='button'>
-        <MyBlueBox label='Player:' title={username} buttonLabel='Change' />
+        <MyBlueBox label='Player:' title={playerTitle} buttonLabel='Change' />
       </Pressable>
-
-      <View style={styles.monthBar}>
-        <AppButton label='◀ Previous' onPress={() => handleStep(-1)} disabled={isPreviousDisabled} />
-        <Text style={styles.monthTitle}>{monthTitle}</Text>
-        <AppButton label='Next ▶' onPress={() => handleStep(1)} disabled={isNextDisabled} />
-      </View>
 
       <View style={styles.statusRow}>
         <Text style={styles.status}>{statusText}</Text>
+        <AppButton label='Rating Graph' onPress={openGraph} />
+        {showHistory && <AppButton label={historyLabel} onPress={handleHistory} disabled={isBusy} />}
         <AppButton label={refreshLabel} onPress={handleRefresh} disabled={isBusy} />
       </View>
       {showMessage && <Text style={styles.message}>{message}</Text>}
 
-      {showNoGames && <Text style={styles.note}>No games this month.</Text>}
-      {showGames && (
-        <MyListBox borderColor={APP_BAR_COLOR}>
-          {gameRows.map(row => (
-            <MyListRow key={row.key} title={row.title} detail={row.detail} result={row.result} onPress={() => openGame(row.key)} />
-          ))}
-        </MyListBox>
-      )}
+      {showGames && <GameList players={usernames} onSelectGame={openGame} refreshNonce={refreshNonce} />}
 
       <View style={styles.footer}>
         <Text style={styles.note}>{versionText}</Text>
@@ -253,76 +231,28 @@ export default function GamesScreen() {
 }
 
 //----------------------------------------------------------------------------------------------
-//  monthTitleText — a month key as a title
-//  Params:  monthKey — 'YYYY-MM'
-//  Returns: e.g. 'December 2026'
+//  monthsText — a number of months
+//  Params:  count — how many
+//  Returns: e.g. '1 month' or '36 months'
 //----------------------------------------------------------------------------------------------
-function monthTitleText(monthKey: string): string {
-  const [year, month] = monthKey.split('-').map(Number)
-  //
-  //  Mid-month, so no time zone can move it into the next or previous month
-  //
-  const date = new Date(year, month - 1, 15)
-  const title = date.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })
-  return title
-}
-
-//----------------------------------------------------------------------------------------------
-//  statusLineText — the line above the games
-//  Params:  count — the games shown
-//           entry — the month's index.json entry, or null
-//  Returns: e.g. '42 games · downloaded 24 Dec 14:05'
-//----------------------------------------------------------------------------------------------
-function statusLineText(count: number, entry: MonthIndexEntry | null): string {
-  const countText = count === 1 ? '1 game' : `${count} games`
-  if (entry === null) return countText
-  const downloaded = new Date(entry.downloaded_at)
-  const dateText = downloaded.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })
-  const timeText = downloaded.toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit', hour12: false })
-  const text = `${countText} · downloaded ${dateText} ${timeText}`
+function monthsText(count: number): string {
+  const text = count === 1 ? '1 month' : `${count} months`
   return text
 }
 
 //----------------------------------------------------------------------------------------------
-//  buildGameRows — the month's standard-chess games as list rows, newest first (K6)
-//  Params:  games    — the month's games
-//           username — the active player (lower case)
-//  Returns: the rows
+//  olderMonthsText — a number of older months
+//  Params:  count — how many
+//  Returns: e.g. '1 older month' or '35 older months'
 //----------------------------------------------------------------------------------------------
-function buildGameRows(games: ChesscomGame[], username: string): GameRowView[] {
-  const rows = games
-    .filter(game => game.rules === STANDARD_RULES)
-    .sort((a, b) => b.end_time - a.end_time)
-    .map(game => gameRow(game, username))
-  return rows
-}
-
-//----------------------------------------------------------------------------------------------
-//  gameRow — one game as a list row, seen from the active player's side
-//  Params:  game     — the game
-//           username — the active player (lower case)
-//  Returns: the row's key, title, detail and result badge
-//----------------------------------------------------------------------------------------------
-function gameRow(game: ChesscomGame, username: string): GameRowView {
-  const isWhite = game.white.username.toLowerCase() === username
-  const own = isWhite ? game.white : game.black
-  const opponent = isWhite ? game.black : game.white
-  const colourText = isWhite ? 'White' : 'Black'
-  const dateText = new Date(game.end_time * 1000).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })
-  const row: GameRowView = {
-    key: game.url,
-    title: `${opponent.username} (${opponent.rating})`,
-    detail: `${dateText} · ${colourText} · ${game.time_class} ${timeControlText(game.time_control)} · ${own.rating}`,
-    result: resultBadge(own.result)
-  }
-  return row
+function olderMonthsText(count: number): string {
+  const text = count === 1 ? '1 older month' : `${count} older months`
+  return text
 }
 
 const styles = StyleSheet.create({
-  monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  monthTitle: { flex: 1, textAlign: 'center', fontFamily: APP_FONTS.bold, fontSize: 18, color: '#000000' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  status: { flex: 1, fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
+  statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  status: { flexGrow: 1, fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
   message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#000000' },
   note: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
   footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
