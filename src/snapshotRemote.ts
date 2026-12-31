@@ -8,35 +8,33 @@
 //                           file on the tablet
 //
 //  2) NOTES
-//    The file goes straight to the tablet's storage (expo-file-system), never into memory. The
-//    download gives up after SNAPSHOT_FETCH_TIMEOUT_MS; a file over SNAPSHOT_MAXBYTES is refused.
-//    Offline, timeout or HTTP error all come back as { ok: false, error } with a readable message;
-//    nothing throws. The caller (snapshotStore) checks the file before it is used.
-//    Copied from rs7-bridge-tracker-native's snapshotRemote.ts — keep the two parallel. Added here:
-//    the progress, as this file is three times the size.
+//    The download itself is rs7-shared-native's file_download: straight to the tablet's storage, a
+//    readable error instead of a throw, the reason in the log, and nothing left behind when it fails.
+//    Here are only this app's own values: the address, SNAPSHOT_FETCH_TIMEOUT_MS, SNAPSHOT_MAXBYTES
+//    and the texts. The caller (snapshotStore) checks the file before it is used.
 //
 //  3) CHANGE HISTORY
 //    2027-01-01 — new: copied from rs7-bridge-tracker-native (PLAN_games-analysis-app Z10)
+//    2027-01-01 — downloads with rs7-shared-native's file_download; a file that is too large is
+//                 stopped as soon as that is known (PLAN_tablet-test-1-0-19 A3)
 //==============================================================================================
 
-import { File } from 'expo-file-system'
-import { write_logging } from 'rs7-shared-native/write_logging'
+import type { File } from 'expo-file-system'
+import { file_download } from 'rs7-shared-native/file_download'
 
 import { SNAPSHOT_BASE_URL, SNAPSHOT_DB_FILENAME, SNAPSHOT_FETCH_TIMEOUT_MS, SNAPSHOT_MAXBYTES } from '@/constants'
 import type { CheckResult } from '@/gameCheck'
 
 const BYTES_PER_MB = 1024 * 1024
+const NOT_DOWNLOADED_ERROR = 'The games could not be downloaded. Check your internet connection and try again.'
 
 //----------------------------------------------------------------------------------
 //  downloadSnapshotDb — downloads the snapshot file
-//  Params:  destination — the file to write (overwritten if it is there)
+//  Params:  destination — the file to write (replaced if it is there)
 //           onProgress  — called with a text for the user as the download goes on
-//  Returns: ok, or a readable error (the destination may then hold a part file)
+//  Returns: ok, or a readable error
 //----------------------------------------------------------------------------------
 export async function downloadSnapshotDb(destination: File, onProgress: (text: string) => void): Promise<CheckResult<null>> {
-  const url = SNAPSHOT_BASE_URL + encodeURIComponent(SNAPSHOT_DB_FILENAME)
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), SNAPSHOT_FETCH_TIMEOUT_MS)
   let shownText = ''
 
   //
@@ -49,33 +47,19 @@ export async function downloadSnapshotDb(destination: File, onProgress: (text: s
     onProgress(text)
   }
 
-  try {
-    const file = await File.downloadFileAsync(url, destination, {
-      idempotent: true,
-      signal: controller.signal,
-      onProgress: showProgress
-    })
-    if ((file.size ?? 0) > SNAPSHOT_MAXBYTES) {
-      const result: CheckResult<null> = { ok: false, error: 'The file is too large.' }
-      return result
-    }
-    const result: CheckResult<null> = { ok: true, data: null }
-    return result
-  } catch (error) {
-    write_logging({
-      lg_caller: 'snapshotRemote',
-      lg_functionname: 'downloadSnapshotDb',
-      lg_msg: 'Snapshot not downloaded: ' + (error as Error).message,
-      lg_severity: 'E'
-    })
-    const result: CheckResult<null> = {
-      ok: false,
-      error: 'The games could not be downloaded. Check your internet connection and try again.'
-    }
-    return result
-  } finally {
-    clearTimeout(timer)
-  }
+  const downloaded = await file_download({
+    url: SNAPSHOT_BASE_URL + encodeURIComponent(SNAPSHOT_DB_FILENAME),
+    destination,
+    timeoutMs: SNAPSHOT_FETCH_TIMEOUT_MS,
+    maxBytes: SNAPSHOT_MAXBYTES,
+    errorMessage: NOT_DOWNLOADED_ERROR,
+    caller: 'snapshotRemote',
+    onProgress: showProgress
+  })
+  const result: CheckResult<null> = downloaded.ok
+    ? { ok: true, data: null }
+    : { ok: false, error: downloaded.error ?? NOT_DOWNLOADED_ERROR }
+  return result
 }
 
 //----------------------------------------------------------------------------------
