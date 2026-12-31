@@ -1,7 +1,7 @@
 //==============================================================================================
 //  1) DESCRIPTION
 //    PlayersScreen — "Players": the players on this phone, each with Use (or "In use"); then
-//    "Add a player": a chess.com username box and Download.
+//    "Add a player": a chess.com username box and Download; and a button to the Sync screen.
 //
 //  2) NOTES
 //    The app goes online only on Download. Download checks the name with chess.com (K1),
@@ -17,6 +17,8 @@
 //                 (PLAN_shared-1-0-5-my-components)
 //    2026-12-31 — Download works on the first tap while the keyboard is open
 //                 (PLAN_games-analysis-app U4)
+//    2026-12-31 — a synced player shows when that was (PLAN_games-analysis-app Z4)
+//    2027-01-01 — Sync with the web, also the way to start a new tablet (PLAN_games-analysis-app Z13)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -29,6 +31,7 @@ import AppButton from '@/components/AppButton'
 import PlayerRow, { type PlayerAction } from '@/components/PlayerRow'
 import { APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
 import { usePlayers } from '@/playerContext'
+import { syncedText } from '@/syncedText'
 import type { HeldPlayer } from '@/types'
 
 export default function PlayersScreen() {
@@ -36,7 +39,7 @@ export default function PlayersScreen() {
   const [isDownloading, setIsDownloading] = useState(false)
   const [message, setMessage] = useState('')
 
-  const { players, activeUsername, choosePlayer, addPlayer } = usePlayers()
+  const { players, activeUsername, choosePlayer, addPlayer, isSyncing } = usePlayers()
 
   //----------------------------------------------------------------------------------------------
   //  handleUse — makes a held player active, then goes to the Games screen
@@ -73,7 +76,7 @@ export default function PlayersScreen() {
   const showNoPlayers = players.length === 0
   const showMessage = message !== ''
   const downloadLabel = isDownloading ? 'Downloading…' : 'Download'
-  const isDownloadDisabled = isDownloading || typedName.trim() === ''
+  const isDownloadDisabled = isDownloading || isSyncing || typedName.trim() === ''
 
   return (
     <MyScreenScroll keyboardShouldPersistTaps='handled'>
@@ -103,6 +106,10 @@ export default function PlayersScreen() {
       />
       <AppButton label={downloadLabel} onPress={handleDownload} disabled={isDownloadDisabled} />
       {showMessage && <Text style={styles.message}>{message}</Text>}
+
+      <Text style={styles.heading}>Sync with the web</Text>
+      <Text style={styles.note}>Copies the games, positions and analysis from rs7-chess.</Text>
+      <AppButton label='Sync' onPress={openSync} disabled={isDownloading} />
     </MyScreenScroll>
   )
 }
@@ -116,11 +123,22 @@ function goToGames(): void {
 }
 
 //----------------------------------------------------------------------------------------------
+//  openSync — opens the Sync screen
+//----------------------------------------------------------------------------------------------
+function openSync(): void {
+  router.push('/sync')
+}
+
+//----------------------------------------------------------------------------------------------
 //  playerDetail — the detail line of a held player
 //  Params:  player — the player
-//  Returns: e.g. '3 months on this phone'
+//  Returns: e.g. 'Web data from 31/12/2026, 14:05', or '3 months on this phone' without a sync
 //----------------------------------------------------------------------------------------------
 function playerDetail(player: HeldPlayer): string {
+  if (player.synced !== null) {
+    const syncedDetail = syncedText(player.synced.at)
+    return syncedDetail
+  }
   const count = player.months.length
   const unit = count === 1 ? 'month' : 'months'
   const detail = `${count} ${unit} on this phone`

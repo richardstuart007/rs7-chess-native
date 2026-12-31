@@ -10,11 +10,12 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new, from rs7-chess (PLAN_games-analysis-app T4)
+//    2026-12-31 — the size of every other button (PLAN_games-analysis-app Y1)
 //==============================================================================================
 
 import { MyButton } from 'rs7-shared-native/MyButton'
 
-import { FILTER_BUTTON_SIZE, FILTER_PENDING_COLOR, SET_BUTTON_COLOR } from '@/constants'
+import { APP_BUTTON_SIZE, FILTER_PENDING_COLOR, SET_BUTTON_COLOR } from '@/constants'
 
 type Props = {
   children: string
@@ -29,7 +30,7 @@ export default function FilterActionButton(props: Props) {
   const backgroundColor = variant === 'pending' ? FILTER_PENDING_COLOR : SET_BUTTON_COLOR
 
   return (
-    <MyButton onPress={onPress} disabled={disabled} backgroundColor={backgroundColor} size={FILTER_BUTTON_SIZE}>
+    <MyButton onPress={onPress} disabled={disabled} backgroundColor={backgroundColor} size={APP_BUTTON_SIZE}>
       {children}
     </MyButton>
   )

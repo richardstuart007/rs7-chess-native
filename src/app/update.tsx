@@ -18,7 +18,7 @@ import { MyButton } from 'rs7-shared-native/MyButton'
 import MyScreenScroll from 'rs7-shared-native/MyScreenScroll'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
-import { ANDROID_APK_URL, APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
+import { ANDROID_APK_URL, APP_BUTTON_SIZE, APP_FONTS, SET_BUTTON_COLOR } from '@/constants'
 
 const UPDATE_STEPS = [
   'Tap Download update. Your browser downloads the new version.',
@@ -29,14 +29,12 @@ const UPDATE_STEPS = [
   'If a Samsung phone says Auto Blocker blocked it: Settings → Security and privacy → Auto Blocker → Off, then try again (you can turn it back on afterwards).'
 ]
 
-const DOWNLOAD_BUTTON_SIZE = { paddingVertical: 16, paddingHorizontal: 14, fontSize: 18 }
-
 export default function UpdateScreen() {
   const steps = UPDATE_STEPS.map((text, index) => ({ key: String(index), label: `${index + 1}.`, text }))
 
   return (
     <MyScreenScroll gap={12}>
-      <MyButton onPress={openDownload} backgroundColor={SET_BUTTON_COLOR} size={DOWNLOAD_BUTTON_SIZE}>
+      <MyButton onPress={openDownload} backgroundColor={SET_BUTTON_COLOR} size={APP_BUTTON_SIZE}>
         Download update
       </MyButton>
       <Text style={styles.heading}>How to update</Text>

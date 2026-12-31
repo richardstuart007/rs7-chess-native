@@ -6,7 +6,7 @@
 //
 //    Exports:
 //      runGameAnalysis — Game review: from a first position on, kept as rs7-chess's
-//                        tgev_game_evals rows (analysis/<game id>.json)
+//                        tgev_game_evals rows
 //      runAnalysis     — the engine compare: every position, kept per position
 //                        (compare/<gd_gdid>.json)
 //      runPositionAnalysis — Position Analysis: the position on the board, several lines
@@ -40,6 +40,9 @@
 //                 searched (the tablet's board follows the run) (PLAN_phone-test-1-0-12 R10)
 //    2026-12-30 — runGameAnalysis reads and fills the FEN store
 //                 (PLAN_move-pieces-analyse-variations B5)
+//    2026-12-31 — runGameAnalysis saves each row to the database, and gd_final_eval at the end;
+//                 a score held only in the game's rows also goes to the FEN store
+//                 (PLAN_games-analysis-app Z2)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
@@ -49,9 +52,9 @@ import { getPositionEvaluationsBulk, upgradePositionEvaluation } from '@/chessdb
 import { ANALYSIS_HASH_MB, MATE_CP, STOCKFISH_MIN_LINE_DEPTH } from '@/constants'
 import { openNativeEngine } from '@/engineNative'
 import { truncateFen } from '@/fen'
-import { buildGameEvalRow, loadGameEvals, uciLineToSans } from '@/gameEvals'
+import { buildGameEvalRow, loadGameEvals, saveFinalEval, uciLineToSans, upsertGameEval_player } from '@/gameEvals'
 import { readAnalysisChoices } from '@/gameStore'
-import { readNativeResults, saveGameEvals, saveNativeResult } from '@/resultStore'
+import { readNativeResults, saveNativeResult } from '@/resultStore'
 import type {
   EngineLink,
   GamePly,
@@ -282,7 +285,7 @@ function numberAfter(tokens: string[], keyword: string): number | null {
 
 //----------------------------------------------------------------------------------
 //  runGameAnalysis — Game review's run, kept as tgev_game_evals rows
-//  Params:  id                 — the chess.com game number
+//  Params:  gdid               — the game (gd_gdid)
 //           plies              — the game's moves
 //           positionFens       — index 0 = the start position, n = after gev_ply n − 1
 //           firstPositionIndex — the first position searched (ANALYSIS_FROM_MOVE's)
@@ -299,7 +302,7 @@ function numberAfter(tokens: string[], keyword: string): number | null {
 //           Rejects on an engine error (rows saved so far are kept)
 //----------------------------------------------------------------------------------
 export async function runGameAnalysis({
-  id,
+  gdid,
   plies,
   positionFens,
   firstPositionIndex,
@@ -309,7 +312,7 @@ export async function runGameAnalysis({
   onPosition,
   shouldStop
 }: {
-  id: number
+  gdid: number
   plies: GamePly[]
   positionFens: string[]
   firstPositionIndex: number
@@ -320,7 +323,7 @@ export async function runGameAnalysis({
   shouldStop: () => boolean
 }): Promise<GameRunResult> {
   const runResult = await oneRunAtATime(() =>
-    analyseGameRows({ id, plies, positionFens, firstPositionIndex, depth, onRows, onStatus, onPosition, shouldStop })
+    analyseGameRows({ gdid, plies, positionFens, firstPositionIndex, depth, onRows, onStatus, onPosition, shouldStop })
   )
   return runResult
 }
@@ -332,7 +335,7 @@ export async function runGameAnalysis({
 //  Returns: as runGameAnalysis
 //----------------------------------------------------------------------------------
 async function analyseGameRows({
-  id,
+  gdid,
   plies,
   positionFens,
   firstPositionIndex,
@@ -342,7 +345,7 @@ async function analyseGameRows({
   onPosition,
   shouldStop
 }: {
-  id: number
+  gdid: number
   plies: GamePly[]
   positionFens: string[]
   firstPositionIndex: number
@@ -352,7 +355,7 @@ async function analyseGameRows({
   onPosition: (positionIndex: number) => void
   shouldStop: () => boolean
 }): Promise<GameRunResult> {
-  const heldRows = await loadGameEvals(id, plies, positionFens)
+  const heldRows = await loadGameEvals(gdid)
   const rowsByPly = new Map(heldRows.map(row => [row.gev_ply, row]))
   const poseEvals = await getPositionEvaluationsBulk(positionFens)
   //
@@ -403,6 +406,40 @@ async function analyseGameRows({
     return rowResult
   }
 
+  //------------------------------------------------------------------------------
+  //  buildRow — the row of the move into a position, built and saved. Saved before the FEN store
+  //  passes the position's score on to the games' rows, which would leave this one without its
+  //  best move
+  //  Params:  positionIndex — the position, its result (and the one before's) in stockResults
+  //------------------------------------------------------------------------------
+  async function buildRow(positionIndex: number): Promise<void> {
+    const gev_ply = positionIndex - 1
+    const before = positionIndex > firstPositionIndex ? (stockResults[positionIndex - 1] ?? null) : null
+    const row = buildGameEvalRow(plies[gev_ply], positionFens[gev_ply], before?.result ?? null, before?.pv ?? [], stockResults[positionIndex].result)
+    rowsByPly.set(gev_ply, row)
+    updatedPlies++
+    await upsertGameEval_player(gdid, row)
+  }
+
+  //------------------------------------------------------------------------------
+  //  saveToFenStore — a position's result into the FEN store, unless it is there as deep
+  //  Params:  result — the result
+  //------------------------------------------------------------------------------
+  async function saveToFenStore({ fen, cp, best_move, depth: pose_depth }: NativePositionResult): Promise<void> {
+    const heldDepth = poseEvals[truncateFen(fen)]?.pose_depth ?? 0
+    if (heldDepth >= pose_depth) return
+    await upgradePositionEvaluation({ fen, pose_cp: cp, pose_best_move: best_move, pose_depth })
+  }
+
+  //------------------------------------------------------------------------------
+  //  heldRowsInOrder — every row held, by gev_ply
+  //  Returns: the rows
+  //------------------------------------------------------------------------------
+  function heldRowsInOrder(): table_GameEvals[] {
+    const rows = [...rowsByPly.values()].sort((rowA, rowB) => rowA.gev_ply - rowB.gev_ply)
+    return rows
+  }
+
   //
   //  The run's rows (the move into the first position to the last move): those already held
   //  at depth or deeper are kept, as rs7-chess counts its skippedPlies
@@ -432,19 +469,16 @@ async function analyseGameRows({
       const readout = await runSearch({ link, setupCommands, fen, depth, onUpdate: ignoreUpdate })
       const result = nativeResult(fen, readout)
       stockResults[positionIndex] = { result, pv: readout.pv ?? [] }
-      await upgradePositionEvaluation({ fen, pose_cp: result.cp, pose_best_move: result.best_move, pose_depth: result.depth })
     }
 
     const gev_ply = positionIndex - 1
-    if (gev_ply < 0 || isRowDone(gev_ply)) continue
-    const before = positionIndex > firstPositionIndex ? (stockResults[positionIndex - 1] ?? null) : null
-    const row = buildGameEvalRow(plies[gev_ply], positionFens[gev_ply], before?.result ?? null, before?.pv ?? [], stockResults[positionIndex].result)
-    rowsByPly.set(gev_ply, row)
-    updatedPlies++
-    const rows = [...rowsByPly.values()].sort((rowA, rowB) => rowA.gev_ply - rowB.gev_ply)
-    await saveGameEvals(id, rows)
-    onRows(rows)
+    const isRowNeeded = gev_ply >= 0 && !isRowDone(gev_ply)
+    if (isRowNeeded) await buildRow(positionIndex)
+    await saveToFenStore(stockResults[positionIndex].result)
+    if (isRowNeeded) onRows(heldRowsInOrder())
   }
+  const lastCp = rowsByPly.get(lastPly)?.gev_cp ?? null
+  if (lastCp !== null) await saveFinalEval(gdid, lastCp)
   const doneResult: GameRunResult = { ending: 'done', updatedPlies, skippedPlies }
   return doneResult
 }

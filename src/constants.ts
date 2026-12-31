@@ -12,17 +12,21 @@
 //                 `test` profile sets EXPO_PUBLIC_DISTRIBUTION='test')
 //
 //    Database on the phone (rs7-shared-native's db_start, PLAN_use-shared-native):
-//    DATABASE_NAME — the SQLite file in the app's storage: 'rs7chess.db'
+//    DATABASE_NAME — the SQLite file in the app's storage: 'rs7chess2.db' (was 'rs7chess.db', which
+//                    held fewer of rs7-chess's columns; the old file is not opened any more). A
+//                    month's games are written again when this name changes (gameStore.ts)
+//    DATABASE_NAME_ALTERNATE — the second file a sync writes when DATABASE_NAME is in use, and the
+//                    other way round (snapshotStore.ts). Changes together with DATABASE_NAME
 //    SCHEMA_STEPS  — the app's own tables, one step each, run once on each phone in order. Never
-//                    edit or renumber a released step; add a new one. The FEN store, rs7-chess's
-//                    tables and columns: tpos_positions (one row per position) and
-//                    tpose_positions_eval (its score)
-//                    tgd_gamesdecon: one row per game, for the games list and the charts. Left
-//                    out: gd_pgn (the downloaded month files hold it), gd_positions_purged and
-//                    gd_final_eval (rs7-chess's pipeline only)
+//                    edit or renumber a released step; add a new one. The five are rs7-chess's
+//                    (scripts/schema.sql): every column in the same order, the same keys and
+//                    indexes. A change there must be made here too. SQLite's types: text for
+//                    character varying, integer for smallint, 1 / 0 for boolean, and gev_best_line
+//                    is JSON text (jsonb there)
 //    GAMES_INSERT_CHUNK_SIZE — games written to tgd_gamesdecon in one statement
 //    MIN_ANALYSIS_MOVE_Player — positions before this move number are not kept in the FEN store
-//                    (opening theory): 4, rs7-chess's name and value
+//                    (opening theory), and a game that ends before it is not kept at all: 4,
+//                    rs7-chess's name and value
 //
 //    Look (copied from rs7-bridgequiz-native, PLAN_chesscom-download). The other colours of the
 //    shared components (rs7-shared-native) are the package's defaults:
@@ -98,8 +102,9 @@
 //    MOVE_TABLE_ROW_HEIGHT  — a Moves table row's height
 //    TABLET_MIN_SHORT_SIDE  — a screen whose shorter side is at least this (dp) is a tablet
 //                             (Android's sw600dp); a phone gets the reduced layout
-//    APP_BUTTON_SIZES       — AppButton's padding and font: smaller on a phone, the original
-//                             12 / 14 / 16 on a tablet (passed to MyButton's size)
+//    APP_BUTTON_SIZE        — every button's padding, font and height (passed to MyButton's size):
+//                             the height of the player box's Change button (MyBlueBox), on phone
+//                             and tablet
 //    APP_BUTTON_DISABLED_COLOR — grey: a disabled AppButton or player-row button, solid (MyButton's
 //                             disabledBackgroundColor); also the chosen value in ChoiceButtons
 //    GAME_BOARD_SIZE        — the tablet's board is never bigger than this (dp): 480, the size
@@ -107,10 +112,11 @@
 //                             boardStyle '480px'); the phone's board is full width
 //
 //    Games list, filters and Rating Graph (rs7-chess's names and values):
-//    INCLUDED_TIME_CLASSES_Player / TIME_CLASSES_Player / getPlayerTimeClasses — the time classes
-//                             the Rating Graph offers, per player
-//    DEFAULT_DATE_FROM_Player — the From date until one is set; also how far back the history
-//                             button downloads
+//    INCLUDED_TIME_CLASSES_Player — the only time classes kept in tgd_gamesdecon
+//    TIME_CLASSES_Player / getPlayerTimeClasses — the time classes the Rating Graph offers, per
+//                             player
+//    DEFAULT_DATE_FROM_Player — the oldest games held: nothing before it is downloaded or kept; also
+//                             the From date until one is set
 //    DEFAULT_GRAPH_LIMIT / _GRANULARITY / _TIME_CLASS — the Rating Graph's Records (0 = All),
 //                             Granularity and Time to start with
 //    GRAPH_LIMIT_OPTIONS, OPTIONS_COLOR, OPTIONS_TIME_CLASS, OPTIONS_RESULT, OPTIONS_TERMINATION —
@@ -124,10 +130,43 @@
 //                             opponent's rating red-500 when a weaker player won, blue-500 when a
 //                             stronger one lost
 //    PLAYER_COLORS / GRAPH_HEIGHT / GRAPH_GRID_COLOR — the Rating Graph's lines, height and grid
-//    GRAPH_FILTER_WIDTH / GRAPH_PLAYER_FILTER_WIDTH — the Rating Graph's dropdowns (dp), and its
-//                             wider Player dropdown
-//    FILTER_BUTTON_SIZE / FILTER_PENDING_COLOR — the filter buttons; red-500 while a changed
-//                             filter waits for Refresh
+//    GRAPH_FILTER_WIDTH     — the Rating Graph's and the Openings screen's dropdowns (dp)
+//    FILTER_PENDING_COLOR   — red-500: a filter button while a changed filter waits for Refresh
+//
+//    Openings (rs7-chess's OpeningScoreChart; names and values from its constants file, the choices,
+//    colours, limits and row height typed inline there):
+//    DEFAULT_MIN_GAMES_Player / DEFAULT_OPENINGS_SORT_FROM / DEFAULT_OPENINGS_SHOW — Min games, From
+//                             and Show ('0' = All) to start with
+//    OPTIONS_MIN_GAMES, OPTIONS_OPENINGS_SORT_FROM, OPTIONS_OPENINGS_SHOW — their choices
+//    OPENING_SCORE_LIMITS / OPENING_SCORE_COLORS — a bar is good (green-600) from 60%, middling
+//                             (gray-500) from 40%, else poor (red-600)
+//    OPENING_ROW_HEIGHT     — a bar's row (dp)
+//
+//    Sync with rs7-chess (PLAN_games-analysis-app Z), named as rs7-bridge-tracker-native's:
+//    SNAPSHOT_BASE_URL      — public address of the R2 folder holding the snapshot (ends in /):
+//                             folder rs7-chess/ in the blob bucket. r2.dev addresses are rate-limited
+//                             and not meant for production
+//    SNAPSHOT_DB_FILENAME   — the snapshot's SQLite file name (rs7-chess exports it)
+//    SNAPSHOT_DB_VERSION    — the file format version this app reads (texp_export.exp_version)
+//    SNAPSHOT_TABLES        — the tables that must be the same here and in the snapshot. Changing one
+//                             (SCHEMA_STEPS) needs the same change in rs7-chess's
+//                             SNAPSHOT_EXPORT_SCHEMA and a new export; until then Sync refuses the file
+//    SNAPSHOT_FETCH_TIMEOUT_MS — how long the download may take before it is given up (10 minutes)
+//    SNAPSHOT_MAXBYTES      — largest snapshot file accepted (250 MB; 119 MB on 2027-01-01)
+//    WEB_GDID_MAX           — the highest gd_gdid the web can give (Postgres integer). A higher one is
+//                             chess.com's own number: a game this tablet downloaded itself
+//
+//    Games from a position (rs7-chess's names and values):
+//    MAX_ANALYSIS_MOVE_Player — positions are recorded from MIN_ANALYSIS_MOVE_Player (4) to this
+//                             move (16)
+//    POS_REACHED_CHUNK_SIZE_Player — positions whose pos_reached is updated in one statement (1000,
+//                             typed inline in rs7-chess)
+//    PREPARING_POSITIONS_TEXT — shown while new games' positions are being recorded
+//    MOVE_COUNT_MIN_MOVE    — the Moves table shows how often a move was played from this move on
+//    POSITION_GAMES_ROWS_DEFAULT / POSITION_GAMES_ROWS_OPTIONS — the Games box's games per page
+//    SELECTED_ROW_COLOR / CURRENT_GAME_COLOR — blue-50: the move chosen in the Moves box; blue-500:
+//                             the left edge of the open game in the Games box
+//    PERCENT_COLORS         — green-700 / gray-500 / red-600: White % / Draw % / Black %
 //
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test constants
@@ -172,8 +211,20 @@
 //    2026-12-31 — GRAPH_FILTER_WIDTH (130) and GRAPH_PLAYER_FILTER_WIDTH (150) added; the games
 //                 table's Color, Time and Result columns 96, were 76 / 76 / 68, for the shared
 //                 MySelect (PLAN_games-analysis-app U3)
+//    2026-12-31 — GRAPH_PLAYER_FILTER_WIDTH and the games table's number, player and gdid widths
+//                 removed; the Openings values added (PLAN_games-analysis-app V, W)
+//    2026-12-31 — APP_BUTTON_SIZE replaces APP_BUTTON_SIZES and FILTER_BUTTON_SIZE: one height for
+//                 every button (PLAN_games-analysis-app Y1)
+//    2026-12-31 — SCHEMA_STEPS 4 (tgam_game_positions) and the games-from-a-position values
+//                 (PLAN_games-analysis-app X)
+//    2026-12-31 — a new database, 'rs7chess2.db', with rs7-chess's five tables exactly;
+//                 DEFAULT_DATE_FROM_Player is now a limit too (PLAN_games-analysis-app Z)
+//    2026-12-31 — DATABASE_NAME_ALTERNATE and WEB_GDID_MAX
+//                 (PLAN_games-analysis-app Z3, Z4)
+//    2027-01-01 — the SNAPSHOT_ values: Sync from R2 (PLAN_games-analysis-app Z9)
 //==============================================================================================
 
+import { MyBlueBox_buttonHeight } from 'rs7-shared-native/constants'
 import type { SchemaStep } from 'rs7-shared-native/structures'
 
 export const ENGINE_TEST_POSITIONS = [
@@ -186,34 +237,14 @@ export const ENGINE_DEFAULT_THREADS = 1
 
 export const TEST_BUILD = __DEV__ || process.env.EXPO_PUBLIC_DISTRIBUTION === 'test'
 
-export const DATABASE_NAME = 'rs7chess.db'
+export const DATABASE_NAME = 'rs7chess2.db'
+export const DATABASE_NAME_ALTERNATE = 'rs7chess2b.db'
 export const SCHEMA_STEPS: SchemaStep[] = [
   {
     step: 1,
-    description: 'tpos_positions',
-    sql: `CREATE TABLE tpos_positions (
-      pos_id INTEGER PRIMARY KEY AUTOINCREMENT,
-      pos_fen TEXT NOT NULL UNIQUE,
-      pos_reached INTEGER DEFAULT 0,
-      pos_color TEXT,
-      pos_move_num INTEGER
-    )`
-  },
-  {
-    step: 2,
-    description: 'tpose_positions_eval',
-    sql: `CREATE TABLE tpose_positions_eval (
-      pose_pos_id INTEGER NOT NULL PRIMARY KEY,
-      pose_cp INTEGER,
-      pose_depth INTEGER,
-      pose_best_move TEXT
-    )`
-  },
-  {
-    step: 3,
     description: 'tgd_gamesdecon',
     sql: `CREATE TABLE tgd_gamesdecon (
-      gd_gdid INTEGER PRIMARY KEY,
+      gd_gdid INTEGER PRIMARY KEY AUTOINCREMENT,
       gd_white_username TEXT NOT NULL,
       gd_black_username TEXT NOT NULL,
       gd_white_rating INTEGER NOT NULL,
@@ -225,18 +256,86 @@ export const SCHEMA_STEPS: SchemaStep[] = [
       gd_opponent_rating INTEGER NOT NULL,
       gd_time_class TEXT NOT NULL,
       gd_time_control TEXT,
-      gd_is_rated INTEGER NOT NULL DEFAULT 1,
+      gd_is_rated INTEGER DEFAULT 1 NOT NULL,
       gd_termination TEXT,
       gd_end_time INTEGER NOT NULL,
       gd_eco_code TEXT,
       gd_opening_name TEXT,
       gd_game_url TEXT,
       gd_opening_moves TEXT,
-      gd_chesscom_uuid TEXT
+      gd_pgn TEXT,
+      gd_chesscom_uuid TEXT,
+      gd_positions_purged INTEGER DEFAULT 0 NOT NULL,
+      gd_final_eval INTEGER
     );
     CREATE UNIQUE INDEX idx_tgd_chesscom_uuid ON tgd_gamesdecon (gd_chesscom_uuid);
+    CREATE INDEX idx_tgd_eco ON tgd_gamesdecon (gd_eco_code);
     CREATE INDEX idx_tgd_end_time ON tgd_gamesdecon (gd_end_time DESC);
-    CREATE INDEX idx_tgd_player ON tgd_gamesdecon (gd_player)`
+    CREATE INDEX idx_tgd_opponent ON tgd_gamesdecon (gd_opponent_username);
+    CREATE INDEX idx_tgd_player ON tgd_gamesdecon (gd_player);
+    CREATE INDEX idx_tgd_result ON tgd_gamesdecon (gd_player_result);
+    CREATE INDEX idx_tgd_time_class ON tgd_gamesdecon (gd_time_class)`
+  },
+  {
+    step: 2,
+    description: 'tgam_game_positions',
+    sql: `CREATE TABLE tgam_game_positions (
+      gam_gamid INTEGER PRIMARY KEY AUTOINCREMENT,
+      gam_move_played TEXT NOT NULL,
+      gam_move_uci TEXT,
+      gam_move_num INTEGER,
+      gam_cp_change INTEGER,
+      gam_pos_id INTEGER,
+      gam_gdid INTEGER,
+      gam_resulting_pos_id INTEGER,
+      gam_pos_fen TEXT,
+      gam_resulting_fen TEXT
+    );
+    CREATE INDEX idx_tgam_gdid ON tgam_game_positions (gam_gdid);
+    CREATE INDEX idx_tgam_pos_id ON tgam_game_positions (gam_pos_id);
+    CREATE INDEX idx_tgam_resulting_pos_id ON tgam_game_positions (gam_resulting_pos_id)`
+  },
+  {
+    step: 3,
+    description: 'tpos_positions',
+    sql: `CREATE TABLE tpos_positions (
+      pos_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pos_fen TEXT NOT NULL UNIQUE,
+      pos_reached INTEGER DEFAULT 0,
+      pos_color TEXT,
+      pos_move_num INTEGER
+    );
+    CREATE INDEX idx_tpos_move_num ON tpos_positions (pos_move_num);
+    CREATE INDEX idx_tpos_reached ON tpos_positions (pos_reached DESC)`
+  },
+  {
+    step: 4,
+    description: 'tpose_positions_eval',
+    sql: `CREATE TABLE tpose_positions_eval (
+      pose_pos_id INTEGER NOT NULL PRIMARY KEY,
+      pose_cp INTEGER,
+      pose_depth INTEGER,
+      pose_best_move TEXT
+    )`
+  },
+  {
+    step: 5,
+    description: 'tgev_game_evals',
+    sql: `CREATE TABLE tgev_game_evals (
+      gev_gevid INTEGER PRIMARY KEY AUTOINCREMENT,
+      gev_gdid INTEGER NOT NULL,
+      gev_ply INTEGER NOT NULL,
+      gev_san TEXT NOT NULL,
+      gev_fen_after TEXT NOT NULL,
+      gev_cp INTEGER,
+      gev_best_move TEXT,
+      gev_best_move_san TEXT,
+      gev_best_line TEXT,
+      gev_depth INTEGER,
+      gev_cp_change INTEGER,
+      UNIQUE (gev_gdid, gev_ply)
+    );
+    CREATE INDEX idx_tgev_gdid ON tgev_game_evals (gev_gdid)`
   }
 ]
 export const GAMES_INSERT_CHUNK_SIZE = 100
@@ -319,10 +418,7 @@ export const VARIATION_COLORS = { text: '#2563eb', background: '#f9fafb', border
 export const MOVE_TABLE_ROW_HEIGHT = 30
 export const TABLET_MIN_SHORT_SIDE = 600
 export const GAME_BOARD_SIZE = 480
-export const APP_BUTTON_SIZES = {
-  phone: { paddingVertical: 6, paddingHorizontal: 10, fontSize: 14 },
-  tablet: { paddingVertical: 12, paddingHorizontal: 14, fontSize: 16 }
-} as const
+export const APP_BUTTON_SIZE = { paddingVertical: 0, paddingHorizontal: 12, fontSize: 13, minHeight: MyBlueBox_buttonHeight } as const
 export const APP_BUTTON_DISABLED_COLOR = '#6b7280'
 export const EVAL_NEGATIVE_COLOR = '#dc2626'
 export const EVAL_POSITIVE_COLOR = '#111827'
@@ -367,10 +463,7 @@ export const GAME_LIST_ROWS_OPTIONS_Player = [10, 15, 20, 50] as const
 export const PLACEHOLDER_TEXT_FILTER = 'Filter...'
 export const GLOBAL_FILTER_BORDER_COLOR = '#c084fc'
 export const GAME_LIST_COLUMN_WIDTHS = {
-  number: 44,
-  player: 100,
   date: 112,
-  gdid: 116,
   color: 96,
   timeClass: 96,
   opponent: 150,
@@ -388,9 +481,47 @@ export const PLAYER_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea']
 export const GRAPH_HEIGHT = 300
 export const GRAPH_GRID_COLOR = '#f0f0f0'
 export const GRAPH_FILTER_WIDTH = 130
-export const GRAPH_PLAYER_FILTER_WIDTH = 150
-export const FILTER_BUTTON_SIZE = { paddingVertical: 6, paddingHorizontal: 10, fontSize: 13, minHeight: 36 } as const
 export const FILTER_PENDING_COLOR = '#ef4444'
+
+export const DEFAULT_MIN_GAMES_Player = '25'
+export const DEFAULT_OPENINGS_SORT_FROM = 'Worst'
+export const DEFAULT_OPENINGS_SHOW = '0'
+export const OPTIONS_MIN_GAMES = ['10', '25', '50', '100', '200', '500']
+export const OPTIONS_OPENINGS_SORT_FROM = ['Best', 'Worst']
+export const OPTIONS_OPENINGS_SHOW = [
+  { value: '10', label: '10' },
+  { value: '20', label: '20' },
+  { value: '30', label: '30' },
+  { value: '50', label: '50' },
+  { value: '0', label: 'All' }
+]
+export const OPENING_SCORE_LIMITS = { good: 60, middling: 40 }
+export const OPENING_SCORE_COLORS = { good: '#16a34a', middling: '#6b7280', poor: '#dc2626' }
+export const OPENING_ROW_HEIGHT = 28
+
+export const SNAPSHOT_BASE_URL = 'https://pub-13d8924a0e08436b9490bcbee03bb453.r2.dev/rs7-chess/'
+export const SNAPSHOT_DB_FILENAME = 'rs7-chess-snapshot.db'
+export const SNAPSHOT_DB_VERSION = 1
+export const SNAPSHOT_TABLES = [
+  'tgd_gamesdecon',
+  'tgam_game_positions',
+  'tpos_positions',
+  'tpose_positions_eval',
+  'tgev_game_evals'
+] as const
+export const SNAPSHOT_FETCH_TIMEOUT_MS = 600000
+export const SNAPSHOT_MAXBYTES = 250 * 1024 * 1024
+export const WEB_GDID_MAX = 2147483647
+
+export const MAX_ANALYSIS_MOVE_Player = 16
+export const POS_REACHED_CHUNK_SIZE_Player = 1000
+export const PREPARING_POSITIONS_TEXT = 'Preparing positions…'
+export const MOVE_COUNT_MIN_MOVE = 6
+export const POSITION_GAMES_ROWS_DEFAULT = 10
+export const POSITION_GAMES_ROWS_OPTIONS = [10, 15, 20] as const
+export const SELECTED_ROW_COLOR = '#eff6ff'
+export const CURRENT_GAME_COLOR = '#3b82f6'
+export const PERCENT_COLORS = { white: '#15803d', draws: '#6b7280', black: '#dc2626' } as const
 
 //----------------------------------------------------------------------------------
 //  getPlayerTimeClasses — per-player allowed time classes, falls back to the global default

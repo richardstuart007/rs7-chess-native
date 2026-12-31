@@ -149,19 +149,19 @@ Part 3: user features (offline from exported data)
       Forced differences: the drawing uses `react-native-svg` instead of `recharts`; tap instead
       of hover to read a point; games come from the months downloaded to the phone.
       Player filter included, as on the web.
-- [ ] S23. Openings chart: later? (needs S5)
+- [x] S23. Openings chart: **IN**; design in section W (2026-12-31).
 - [x] S24. Endings chart: **EXCLUDED for now** (user, 2026-12-30).
 - [x] S25. Game insights on the home page: **DROPPED** (user, 2026-12-30): an empty placeholder box in
       rs7-chess, nothing to copy.
 - [x] S25b. Habits (`/habits`): **DROPPED** (user, 2026-12-30): "i think this needs to be on the
       web only".
-- [ ] S26. Moves played from a position (own position tree): **IN, essential** (user, 2026-12-30):
+- [x] S26. Moves played from a position (own position tree): **IN, essential** (user, 2026-12-30):
       "it is imperative that the openings are stored because it is the openings which will be
       searched (as well as FEN) to see which games I played from a certain position. Opening
       analysis is essential to the chess games analysis." `tgd_gamesdecon` holds every game's
       moves (`gd_opening_moves`), `gd_eco_code` and `gd_opening_name` from T2 on. The FEN search
       needs rs7-chess's `tgam_game_positions` as well, built from those stored moves (no new
-      download). Next after T, with S23; to be designed first.
+      download). Design in section X (2026-12-31).
       History on the tablet: "Full 30k analysis can be done on the web, and a cut down 5 year or
       something like that can be done on the tablet". **Agreed (user,
       2026-12-30): the default From date stays 2024-01-01**, as rs7-chess ("3 years is also fine").
@@ -253,6 +253,202 @@ Installed by the #reinstall of 2026-12-31 (was 1.0.5); the app type-checks on it
       own sideways scroll already has it.
 - [x] U5. `npx tsc --noEmit`.
 
+### V. Games table: columns dropped (user, 2026-12-31)
+- [x] V1. Drop **#** (line number), **Game #** and **Player** (user: "redundant because we can only
+      look at one player at a time") from `GameList`: headings, cells, filters, and their widths in
+      `GAME_LIST_COLUMN_WIDTHS`. `gameCells` loses its `gameNumber` parameter; `digitsOf` goes (only
+      the Game # filter used it). `gd_gdid` stays in the table and in `GameFilters`: it is the key.
+      Game review's info line keeps its Game #.
+- [x] V2. The player is changed with the Player box at the top of the Games screen, as now. The
+      list always shows that one player.
+- [x] V3. Remove the Player dropdown (and so "All") from the Rating Graph (Q1): the graph shows the
+      same one player. `FilterPlayerSelect` and `GRAPH_PLAYER_FILTER_WIDTH` go if nothing else uses
+      them. Difference from rs7-chess, whose graph can show both players' lines.
+
+### W. Openings screen (S23): design from rs7-chess, agreed 2026-12-31
+Source: `src/app/openings/page.tsx`, `src/ui/charts/OpeningScoreChart.tsx` and `getOpeningScores`
+in `src/lib/actions/games.ts`. Needs no new table: `tgd_gamesdecon` has everything.
+What it shows: one horizontal bar per opening (ECO + name), length = score % (win 100, draw 50,
+loss 0, averaged), 0–100%; green from 60, grey 40–59, red below 40.
+- [x] W1. `getOpeningScores` in `src/games.ts`: same parameters, SQL and result.
+- [x] W2. Constants, same names and values: `DEFAULT_MIN_GAMES_Player` '25',
+      `DEFAULT_OPENINGS_SORT_FROM` 'Worst', `DEFAULT_OPENINGS_SHOW` '0' (All). The choices rs7-chess
+      types in the component move to the constants file: Min games 10 / 25 / 50 / 100 / 200 / 500;
+      Show 10 / 20 / 30 / 50 / All; From Best / Worst. Also the bar colours (#16a34a / #6b7280 /
+      #dc2626), their limits (60 / 40), the row height (28) and least chart height (200).
+- [x] W3. `src/components/charts/OpeningScoreChart.tsx`: filters Color, Time Class, Min games, From,
+      Show, From date, and Refresh (red while a changed filter waits; nothing changes before it).
+- [x] W4. `src/app/openings.tsx`, opened by an **Openings** button beside Rating Graph on the Games
+      screen. Tapping a bar opens the Games list with that ECO, opening and colour set,
+      matching the exact opening name (`openingNameExact`, already in `GameFilters`) (Q2). Typing in
+      the Opening filter goes back to "name contains".
+
+| rs7-chess | Tablet | Why |
+|---|---|---|
+| recharts bar chart | rows of name, bar and % (plain views) | recharts is web-only |
+| games count on hover | games count always shown on the row | no hover |
+| Player dropdown | left out: the player on the Games screen | one player at a time |
+| filters kept in sessionStorage | kept until the app is closed | as the games list |
+| names cut at 100 characters | cut to fit the row | narrower screen |
+
+One more difference (Q2): rs7-chess's tap filters by "name contains", so its list can hold more
+games than the bar counted. To hand to a rs7-chess session once this works here.
+
+### X. Games from a position, by FEN (S26): design from rs7-chess, agreed 2026-12-31
+Source: `buildPositionTree_Player.ts`, `chessdb_player.ts`, and the "Moves" and "Games" boxes on the
+Analyze page (`ChessBoardView_shared.tsx`, `MovesListTable.tsx`, `GamesListTable.tsx`).
+What it does: for the position on the board (game move, variation or a piece moved by hand), **Moves**
+lists each move the player's games went on with (times, White % / Draw % / Black %, eval) and
+**Games** lists those games, newest first; tapping a move narrows Games to it, tapping a game opens it.
+
+Data
+- [x] X1. Schema step 4: `tgam_game_positions`, all of rs7-chess's columns (`gam_gamid`,
+      `gam_move_played`, `gam_move_uci`, `gam_move_num`, `gam_cp_change`, `gam_pos_id`, `gam_gdid`,
+      `gam_resulting_pos_id`, `gam_pos_fen`, `gam_resulting_fen`), and its indexes on `gam_gdid`,
+      `gam_pos_id` and `gam_resulting_pos_id`. `gam_cp_change` stays empty (web pipeline only).
+      A new step; released steps 1–3 are untouched.
+- [x] X2. `src/buildPositionTree_Player.ts`: `buildPositionTree_Player`,
+      `getPositionsFromGame_Player`, `insertGamePositions_Player`, `syncTposFromTgam_Player`,
+      `recomputePosReachedByIds_Player`. Same rules: every half-move from move 4 to move 16, both
+      sides; repeats kept; the `__too_short__` row for a shorter game; games not yet done only.
+      Constants, same names and values: `MAX_ANALYSIS_MOVE_Player` 16,
+      `POSITION_INSERT_CHUNK_SIZE_Player` 500 (dropped, see X3). `MIN_ANALYSIS_MOVE_Player` 4 exists.
+- [x] X3. When it runs: after a download, and once for the games already on the tablet, in the
+      background, newest first, with "Preparing positions…" on the Games screen. No batch size and
+      no count (user, 2026-12-31): a game already recorded is skipped, a missing one is added, each
+      written as soon as it is done, so it carries on after an interruption.
+- [x] X4. `src/chessdb_player.ts`: `getMoveSummaryForPosition_player`,
+      `fetchGamesForPosition_player`, `getGamesForPositionCount_player`,
+      `getMovePlayCounts_player`, `MoveRow`, `PositionGameHit`.
+
+Screen
+- [x] X5. `MovesListTable` and `GamesListTable`, rs7-chess's columns, in Game review's Position tab
+      below Position Analysis, with pages (`POSITION_GAMES_ROWS_DEFAULT` 10,
+      `POSITION_GAMES_ROWS_OPTIONS` 10 / 15 / 20). "No games reached this position." when none.
+- [x] X6. The count beside each move in the Moves table (how often the player has played it from
+      there), from move 6 (`MOVE_COUNT_MIN_MOVE`).
+- [x] X7. `npx tsc --noEmit`, and a logic test: positions of known games, the same position reached
+      by different move orders, repeats, short games, an interrupted build.
+
+| rs7-chess | Tablet | Why |
+|---|---|---|
+| PGN from `gd_pgn` | moves from `gd_opening_moves` | `gd_pgn` is not stored here; standard chess only, so every game starts from the normal board |
+| blitz and rapid only | every time class | the tablet stores them all |
+| purge removes positions reached once, after 90 days | no purge | it would lose games from the search |
+| daily pipeline, 3,000 games a run, pipeline log | X3 | no pipeline on the tablet |
+| `split_part`, `= ANY` | SQLite forms of the same | not in SQLite |
+| Final Eval column, pink / green rows | left out for now | needs `gd_final_eval`; the tablet's analysis is still in files, not SQLite |
+| Game column ("View") | left out | the whole row is tapped |
+| Masters, Lichess and Chess.com boxes | left out | master games are excluded; the others need the internet |
+| Position page `/position/[id]` | left out | on the web it is reached from Habits, dropped here |
+
+Limits carried over: a position before move 4 or after move 16 finds nothing.
+
+Order: V, then W (no new data), then X.
+
+### Y. Buttons (user, 2026-12-31)
+- [x] Y1. Every button the same height, that of the player box's Change button: one
+      `APP_BUTTON_SIZE` (`MyBlueBox_buttonHeight`, 22) on phone and tablet, for AppButton, the filter
+      buttons and Download update.
+
+### Z. Data review and sync with rs7-chess (user, 2026-12-31: decisions so far, design not agreed)
+Decided by the user:
+- One way only: from rs7-chess (prod or local) to the tablet. Nothing goes back.
+- The tables both sides have must match in schema and in content.
+- A missing row is added. For analysis both sides have, the best value is kept for each ply and each
+  position: the deeper one, as both apps already do.
+- Rows only the tablet has are kept: a game may not have been processed on prod yet.
+- Only the chess.com games of the two players, `stricade` and `astarrboy`, with their positions and
+  analysis. No master games or tables, and nothing from Lichess.
+- No online evaluation database (Lichess, chessdb.cn): dropped.
+
+- The two databases must be exactly the same. The tablet's database may be changed and all its data
+  downloaded again (user, 2026-12-31): nothing on the tablet needs converting.
+
+Steps (proposed, waiting for the open points):
+- [x] Z1. A new database on the tablet, made from rs7-chess's definitions of the five tables: every
+      column, in the same order, same keys and indexes, in SQLite's types. The old one is not used
+      any more; no data is converted or deleted by SQL.
+- [x] Z2. Rows the tablet makes itself follow rs7-chess's rules: blitz and rapid of 4 moves or more,
+      `gd_pgn` stored, `gd_final_eval` filled, analysis in `tgev_game_evals` instead of files.
+- [x] Z3. A sync program in this project (`scripts/syncServer.ts`, `npm run sync`), run on the PC by the
+      user: reads the two players' rows of the five tables from the prod database (a read-only
+      transaction) into one SQLite file, and sends that to the tablet over the home Wi-Fi. The
+      connection is in this project's `.env.localprod.chess` (not in git), read when it starts and never
+      copied into the app. rs7-chess is not changed and need not be running. Prod only (user,
+      2026-12-31: "prod is up to date"). One file replaces the pages of 1,000 rows proposed earlier.
+- [x] Z4. Tablet: a Sync button and screen. Each sync builds a fresh copy of the web's rows, numbers
+      included, so rows changed or purged on the web are right too. Rows only the tablet has are carried
+      over. The app then restarts on the new file; the previous one is kept until the next sync.
+- [x] Z5. The app is allowed to use a plain http address, and is told the PC's address once. Without a
+      sync the tablet fills the same tables from chess.com and its own engine.
+      Values: port 4030; 5 seconds to find the PC; 10 minutes for it to read prod.
+- [x] Z6. (chess.com download, games kept and From filter; the sync part is in Z3 / Z4) The tablet holds games from 2024 on: `DEFAULT_DATE_FROM_Player` ('2024-01-01'), used by the
+      sync, the chess.com download and the From filter's start. No purging of a year for now (user,
+      2026-12-31).
+Back to R2 (user, 2027-01-01: "let us revert back to R2, not direct database access. I want the tables
+to be exactly the same schema on both pc and tablet"), the same way as rs7-bridge-tracker-native.
+Z7 to Z15 replace the Wi-Fi part of Z3 to Z5:
+- Z7. The export is made in rs7-chess (its own plan there, being coded 2027-01-01): a Snapshot Export tab on
+  /owner writes `exported_data/rs7-chess-snapshot.db`: the five tables, and `texp_export` (exp_version 1,
+  exp_exported_at, exp_results_to). Nothing to do here.
+- Z8. The user uploads that file to R2 by hand: bridge-tracker's bucket, folder `rs7-chess/`. No R2 keys.
+
+The tablet's side, mirroring rs7-bridge-tracker-native (same file, function and constant names):
+
+| Now (uncommitted) | Becomes | As bridge-tracker's |
+|---|---|---|
+| `src/syncRemote.ts` | `src/snapshotRemote.ts`, `downloadSnapshotDb` | same |
+| (inside `syncDatabase.ts`) | `src/snapshotCheck.ts`, `checkSnapshotDb` | same, but the whole schema is compared |
+| `src/syncDatabase.ts`, `syncDatabase` | `src/snapshotStore.ts`, `saveDownloadedSnapshot` | same, plus the tablet's own rows |
+| `SYNC_PORT`, `SYNC_PATHS`, `SYNC_PLAYERS`, `SYNC_*_TIMEOUT_MS` | `SNAPSHOT_BASE_URL`, `SNAPSHOT_DB_FILENAME`, `SNAPSHOT_DB_VERSION`, `SNAPSHOT_FETCH_TIMEOUT_MS`, `SNAPSHOT_MAXBYTES` | same |
+
+- [x] Z9. Constants: the R2 address (`…r2.dev/rs7-chess/`), `rs7-chess-snapshot.db`, version 1. Limits (from
+      the export's note, passed on by the user 2027-01-01): give up after 10 minutes (bridge-tracker: 2,
+      for 38 MB), refuse a file over 250 MB (bridge-tracker: 100 MB; today's file is 119 MB).
+- [x] Z10. Download: straight to the tablet's storage, into the database file not in use. Offline, too slow, too
+      large or not on R2 gives a readable message and changes nothing.
+- [x] Z11. Check before use: `exp_version` and the number of schema steps (`user_version`) first ("for a different version of rs7 Chess"), then the five tables
+      against the tablet's own: every column in the same order with the same type, and the same indexes.
+      Any difference stops the sync and is written to the log.
+- [x] Z12. Unchanged: the tablet's own games and its deeper or extra analysis are added to the new file, the app
+      switches to it and restarts; the previous file stays until the next sync.
+- [x] Z13. Sync screen: the PC address box goes; one button, the progress, and a note that it downloads about
+      126 MB. Games, Players and Sync show the date of the data (`exp_exported_at`), e.g.
+      "Web data from 01/01/2027, 14:05", not the time of the download.
+- [x] Z14. (done first, user, 2027-01-01: "remove all the redundant code") Remove what the Wi-Fi sync needed: `scripts/syncServer.ts`, `npm run sync`, `.sync/`, the plain http
+      setting in `app.config.ts`, the PC address setting, and `pg` / `@types/pg` (npm uninstall).
+      `.env.localprod.chess` is then not used; the user deletes it.
+- [x] Z15. Tests on the PC: rs7-chess's real exported file through the app's own code: schema the same, own rows
+      kept, wrong version, missing column, missing index, broken file, no internet. Once the file is on R2,
+      the same with the real download. Then the Testing list below is rewritten for R2.
+- [x] Z16. `pos_reached` in the export counts all the web's games, also those before 2024. The tablet counted it
+      again from the games it holds each time it recorded a new one, which would lose those: it now adds
+      the new games to the count. rs7-chess, which has every game, still counts again.
+
+The rows held are the same as the web's, numbers and `pos_reached` included; there are only fewer.
+Tablet-only rows (deeper analysis, games not yet on the web) are kept, as decided above.
+Measured in SQLite: about 14 MB per 1,000 games with positions, and 15 MB more if all are analysed.
+Open: the shared `fetchFiltered` always reads every column, so the Rating Graph now also reads each
+game's `gd_pgn`; a `columns` option in rs7-shared-native would avoid it.
+Z1 and Z2 replace: every time class kept, no purge, `gd_pgn` left out (sections T and X).
+
+| Table | Tablet | Difference from rs7-chess |
+|---|---|---|
+| `tgd_gamesdecon` | yes | no `gd_pgn`, `gd_positions_purged`, `gd_final_eval`; `gd_gdid` is chess.com's number (web: its own); all time classes (web: blitz and rapid) |
+| `tpos_positions` | yes | same columns; `pos_id` differs, `pos_fen` matches |
+| `tpose_positions_eval` | yes | same columns |
+| `tgam_game_positions` | step 4, not released | same columns; `gam_cp_change` empty; the web purges positions reached once after 90 days |
+| `tgev_game_evals` | files, not a table | rows in `analysis/<game>.json` |
+| `wk_gr_gamesraw` | files, not a table | month files as chess.com sent them |
+
+Answers (user, 2026-12-31: "yes to all your suggestions")
+- [x] Q1. The Rating Graph's Player dropdown is removed: every screen shows the one player (V3).
+- [x] Q2. A tapped opening lists exactly that opening, so the list matches the bar's count (W4).
+- [x] Q3. The search covers moves 4 to 16, as rs7-chess (X2).
+- [x] Q4. No box to paste a FEN: a position is reached on the board, as rs7-chess.
+- [x] Q5. No batch size: see X3 (user, 2026-12-31).
+
 ### B. rs7-chess side — **dropped (2026-12-23): no rs7-chess export, no R2**
 - [x] B1. **(dropped 2026-12-23)** Once G1–G3 and G9 are agreed, hand over the export spec: an `/owner` export page in
       rs7-chess writing one file per player plus the list file.
@@ -340,12 +536,112 @@ Still open, each needing a decision from the user: S5, S22–S24 (charts), S25, 
 - `npx tsc --noEmit` passes; the logic test passes on 1.0.7, with new termination checks. The
   look of the dropdowns is not checked: that needs the tablet.
 
+### 2026-12-31: sections V, W, X, Y
+### src/components/GameList.tsx, src/app/graph.tsx, src/globalFilterContext.tsx
+- V: #, Player and Game # columns and the graph's Player dropdown removed (FilterPlayerSelect.tsx
+  deleted). Color is now a global filter; new global `openingNameExact`.
+### src/games.ts, src/types.ts, src/components/charts/OpeningScoreChart.tsx, src/app/openings.tsx (new), src/app/_layout.tsx, src/app/index.tsx
+- W: getOpeningScores, the Openings screen and its button; a tapped opening opens the games list on
+  exactly that opening, with the filters its bar was counted with.
+### src/buildPositionTree_Player.ts, chessdb_player.ts, objectiveGameResult.ts (new), src/playerContext.tsx, src/chessdb.ts
+- X: positions of moves 4 to 16 recorded in the background; the queries for a position's moves and
+  games. A game that can't be replayed is marked done, not retried.
+### src/components/PositionGames.tsx, MovesListTable.tsx, GamesListTable.tsx (new), GameTabs.tsx, MoveTable.tsx, src/app/game.tsx, src/analysisTree.ts
+- X: the Moves and Games boxes in the Position tab; play counts in the Moves table. The boxes are
+  their own component, so paging doesn't redraw the board.
+### src/constants.ts, src/components/AppButton.tsx, filters/FilterActionButton.tsx, src/app/update.tsx
+- Schema step 4; the values for W and X; one button size (Y1).
+### Checks
+- Logic tests pass: existing one, and a new one for openings, positions by two move orders, repeats,
+  short and unreadable games, an interrupted build. `npx tsc --noEmit` passes.
+
+### 2026-12-31: section Z, the tablet's database the same as rs7-chess's
+### src/constants.ts, src/types.ts
+- New database `rs7chess2.db` with rs7-chess's five tables: every column in the same order, same keys
+  and indexes. The old `rs7chess.db` is not opened any more and nothing in it is converted.
+### src/deconstructGames_Player.ts, src/parsePgn.ts
+- Only the games rs7-chess keeps: blitz and rapid, more than 6 half-moves, from 2024-01-01 on.
+  `gd_pgn` stored; `gd_time_control` from the PGN. `countMoves` copied from rs7-chess.
+### src/gameStore.ts, src/playerContext.tsx
+- Each month file notes which database its games went to, so the months already on the tablet fill
+  the new database without a download. No month before 2024 is downloaded. `findGame` removed.
+### src/buildPositionTree_Player.ts
+- Leaves out purged games, starts from the PGN's own position when it has one, and fills in
+  `gam_cp_change` for positions already analysed.
+### src/chessdb.ts, src/gameEvals.ts, src/analysisRun.ts, src/resultStore.ts
+- Analysis is saved in `tgev_game_evals`, move by move, not in files; analysis files from earlier
+  versions are not read. `gd_final_eval` is filled when a game's analysis reaches the end.
+- As rs7-chess, a deeper score also goes to every other game that reached the position, and to
+  `gam_cp_change` (this replaces decision D4). Analyze Position replaces the score of the position it
+  analysed even when it went less deep.
+- The loss shown for a move is worked out from the scores shown, as rs7-chess.
+### src/app/game.tsx, src/app/index.tsx, src/games.ts, src/chessdb_player.ts
+- A game is opened by `gd_gdid` and read from the database, not from the month files, so games that
+  come from a sync will open too. Player names on the bars are lower case, as rs7-chess.
+### Checks (section Z)
+- `npx tsc --noEmit` passes. Logic tests pass: the five tables compared with rs7-chess's
+  `scripts/schema.sql`; games left out; a stopped and continued analysis; two games sharing
+  positions; shallower and deeper runs; Position Analysis; `gam_cp_change`. The engine was a
+  stand-in. Not run on the tablet.
+
+### 2026-12-31: the sync (Z3, Z4, Z5)
+### scripts/syncServer.ts (new), package.json, package-lock.json, .gitignore
+- The PC's sync program and `npm run sync`; `pg` and `@types/pg` added as dev dependencies (approved by the
+  user). It keeps its last file in `.sync/` (not in git), so prod only sends the PGNs that are new.
+### src/syncRemote.ts, src/syncDatabase.ts, src/syncedText.ts, src/app/sync.tsx (new)
+- Finds the PC, downloads its file, adds the tablet's own games and its deeper or extra analysis, switches
+  to it and restarts the app. Two database files take turns, so the one in use is never changed: a sync
+  that fails leaves everything as it was.
+- A score of a position that has since left the web can't be told from the tablet's own, so it is kept.
+### src/gameStore.ts, src/playerContext.tsx, src/types.ts, src/constants.ts, src/app/_layout.tsx
+- The settings also hold the PC's address, the database in use and its last sync. Synced players show
+  without month files, and months a sync covers are not offered for download.
+### src/app/index.tsx, src/app/players.tsx
+- Sync buttons; "Synced <date, time>" in place of the number of months.
+### app.config.ts
+- Plain http allowed. Android can't limit this to home network addresses; only the sync uses http.
+### Checks (sync)
+- Read from prod: 19,156 games, 180,934 moves, 61,816 positions, 25,938 scores, 1,316 analysed moves; one
+  file of 126 MB. Counts and sums agree with prod, and the fast read gives the same rows as a full one.
+- 206 s for the full read, 70 to 128 s when the PGNs are already on the PC: the line from prod is slow.
+- The app's own sync code on a test copy of the tablet's database: own game kept, game gone from the web
+  removed, deeper analysis kept, shallower dropped, five kinds of failure change nothing, a second sync.
+- `npx tsc --noEmit` and the earlier logic tests pass. Not run on the tablet: the Wi-Fi link, the restart and
+  plain http need a new build.
+
+### 2027-01-01: the Wi-Fi sync removed (Z14); replaces the 2026-12-31 sync entries above
+### Removed
+- `scripts/syncServer.ts`, `npm run sync`, `pg`, `@types/pg`, `.sync/`, `src/syncRemote.ts`, the plain http setting
+  in `app.config.ts`, the PC address setting, the `SYNC_` constants; and `src/app/sync.tsx`, the Sync buttons
+  and `syncWithWeb`, which come back with the R2 download (Z13).
+### src/syncDatabase.ts
+- Kept for R2: adding the tablet's own rows, the two database files, the swap. The download is now passed
+  in. No screen uses it until Z10 to Z13.
+
+### 2027-01-01: Sync from R2 (Z9 to Z13, Z15, Z16)
+### src/snapshotRemote.ts, src/snapshotCheck.ts, src/app/sync.tsx (new)
+- Download with progress, the check (versions, then each table's columns and indexes against the tablet's
+  own), and the Sync screen.
+### src/snapshotStore.ts (was src/syncDatabase.ts)
+- Downloads and checks the file itself; the time kept is the export's; a file that fails is deleted.
+### src/constants.ts, src/types.ts
+- The `SNAPSHOT_` values; `table_Export`.
+### src/playerContext.tsx, src/app/_layout.tsx, src/app/index.tsx, src/app/players.tsx, src/syncedText.ts
+- `syncWithWeb` and `isSyncing`; the Sync buttons; "Web data from dd/mm/yyyy, hh:mm".
+### src/buildPositionTree_Player.ts
+- New games are added to `pos_reached`; it is not counted again (Z16).
+### Checks
+- The app's own code on the PC, with the real file from R2 (58 seconds): on an empty tablet all five tables are
+  identical to the export. With tablet-only games and analysis: kept, deeper analysis kept, a second sync.
+  Eleven kinds of bad file or connection, and a file that is too large, change nothing.
+- `npx tsc --noEmit` and the earlier logic tests pass. Not run on the tablet.
+
 ## Testing
-- [ ] Games list: Player, Color, Time and Result open a list with a tick at the current choice;
+- [ ] Games list: Color, Time and Result open a list with a tick at the current choice;
       choosing one, or tapping outside, closes it. The text in each box is not cut off.
 - [ ] Termination: the list stays open while choosing; the box shows "2 selected". After Refresh
       the games match. With All ticked, every game shows.
-- [ ] Rating Graph: Player, Time, Records and Granularity are readable and not cut off; changing
+- [ ] Rating Graph: Time, Records and Granularity are readable and not cut off; changing
       each works as before.
 - [ ] With the keyboard open in a filter, one tap on Refresh applies it (Games and Rating Graph);
       on Players, one tap on Download works.
@@ -358,16 +654,51 @@ Still open, each needing a decision from the user: S5, S22–S24 (charts), S25, 
       no banner.
 
 Games list, filters and Rating Graph (section T):
-- [ ] After the update, the games already on the tablet are in the new table without a download.
+- [ ] After the update, the games already on the tablet show without a download (blitz and rapid, from
+      2024 on); bullet, daily and very short games are gone.
 - [ ] Tap "Download N older months": progress counts up, the button goes at the end, and the list
       and row count grow.
 - [ ] Turn the internet off part-way: a message shows, the months fetched are kept, and tapping again
       carries on from there.
-- [ ] Player and Time change the list at once; change another filter: Refresh turns red, and a tap
+- [ ] Time changes the list at once; change another filter: Refresh turns red, and a tap
       applies it.
 - [ ] Type a From date: the dashes appear by themselves; Refresh can't be tapped until it is a date.
 - [ ] Page numbers and rows per page work; the table scrolls sideways.
-- [ ] Tap a game: Game review opens the right one, with the same Game #.
+- [ ] Tap a game: Game review opens the right one.
 - [ ] Rating Graph: compare the line with rs7-chess for the same player, From and Time; change
       Granularity; tap a point to see its values.
 - [ ] Airplane mode: the list, filters, graph and Game review all still work.
+
+Columns, buttons, Openings and games from a position (sections V to Y):
+- [ ] Games list has no #, Player or Game # column; Rating Graph has no Player dropdown.
+- [ ] Every button is as high as the player box's Change button, and still easy enough to tap.
+- [ ] Openings: compare the bars with rs7-chess for the same player and filters; Refresh turns red
+      while a changed filter waits.
+- [ ] Tap an opening: the games list has as many games as its bar said; Back returns to Openings.
+- [ ] After the update "Preparing positions…" shows, then goes; the app stays usable; close it
+      part-way and it carries on at the next start.
+- [ ] Game review, Position tab, a position between moves 4 and 16: Moves and Games are listed; tap a
+      move to narrow Games; tap a game to open it.
+- [ ] Moves table: from move 6, a move played more than once has its count after it.
+
+The new database (section Z):
+- [ ] Analyse a game, leave it part-way, open it again: the moves done are still there; carrying on
+      finishes the rest. Close and restart the app: the analysis is still there.
+- [ ] The info line shows "Final eval" with a score once the analysis has finished.
+- [ ] Open another game with the same opening: the moves they share already have scores.
+- [ ] Analyze Position on a move of the game: its score in the Moves table changes to the new one.
+- [ ] Tap a game in the Position tab's Games box: it opens; Back returns to the list.
+- [ ] The download button never offers months before 2024, whatever the From date.
+- [ ] Airplane mode: everything above still works except downloading.
+
+Sync (section Z):
+- [ ] Games, then Sync, then Sync now: the progress counts up to 119 MB, then the app restarts by itself.
+- [ ] Afterwards Games shows "Web data from 01/01/2027, 10:05", and Players lists stricade and astarrboy.
+- [ ] stricade has 5,906 games and astarrboy 13,250 (From 01/01/2024, all other filters on All). "Preparing
+      positions…" is short.
+- [ ] Openings, Rating Graph and an analysed game show the same as rs7-chess for the same filters.
+- [ ] Refresh still fetches games played since the export; the download button offers no month before
+      December 2026.
+- [ ] Analyse a game that has no analysis on the web, then sync again: your analysis is still there.
+- [ ] Airplane mode, Sync now: a message shows, and the games you had are still there. Everything except
+      Sync and Refresh still works.

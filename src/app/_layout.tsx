@@ -11,7 +11,7 @@
 //
 //    The app's font (APP_FONTS) is bundled. Nothing is drawn until it is loaded; if loading fails
 //    the app carries on with the phone's own font. Nothing is drawn either until the database
-//    (rs7chess.db) has started; if that fails the app carries on without it.
+//    (readDatabaseName: the one the last sync made) has started; if that fails the app carries on without it.
 //
 //    The owner screen (the log) opens on a long press on the app name in the top bar, in the
 //    live app and the test build; nothing links to it.
@@ -36,6 +36,9 @@
 //                 write_logging (PLAN_use-shared-native)
 //    2026-12-30 — update screen (PLAN_games-analysis-app S30)
 //    2026-12-30 — graph screen; GlobalFilterProvider (PLAN_games-analysis-app T4, T7)
+//    2026-12-31 — openings screen (PLAN_games-analysis-app W4)
+//    2026-12-31 — opens the database the last sync made (PLAN_games-analysis-app Z4)
+//    2027-01-01 — sync screen (PLAN_games-analysis-app Z13)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -52,8 +55,9 @@ import MyAppBar from 'rs7-shared-native/MyAppBar'
 import { db_start } from 'rs7-shared-native/db_start'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
-import { APP_BAR_COLOR, DATABASE_NAME, SCHEMA_STEPS, TEST_BUILD } from '@/constants'
+import { APP_BAR_COLOR, SCHEMA_STEPS, TEST_BUILD } from '@/constants'
 import { useIsTablet } from '@/deviceLayout'
+import { readDatabaseName } from '@/gameStore'
 import { GlobalFilterProvider } from '@/globalFilterContext'
 import { PlayerProvider } from '@/playerContext'
 
@@ -77,7 +81,8 @@ export default function RootLayout() {
   //
   useEffect(() => {
     async function startDatabase() {
-      await db_start({ isTestBuild: TEST_BUILD, databaseName: DATABASE_NAME, schemaSteps: SCHEMA_STEPS })
+      const databaseName = await readDatabaseName()
+      await db_start({ isTestBuild: TEST_BUILD, databaseName, schemaSteps: SCHEMA_STEPS })
       setIsDbStarted(true)
     }
     startDatabase()
@@ -120,6 +125,8 @@ export default function RootLayout() {
             <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
             <Stack.Screen name='game' options={{ title: 'Game review' }} />
             <Stack.Screen name='graph' options={{ title: 'Rating Graph' }} />
+            <Stack.Screen name='openings' options={{ title: 'Openings' }} />
+            <Stack.Screen name='sync' options={{ title: 'Sync' }} />
             <Stack.Screen name='owner' options={{ title: 'Owner' }} />
             <Stack.Screen name='update' options={{ title: 'Update rs7 Chess' }} />
           </Stack>

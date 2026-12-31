@@ -18,6 +18,10 @@
 //      refreshPlayer  — K5: the archive list again, then every held month not yet finished, and
 //                       the newest month if it is not held
 //      downloadHistory — every month not on the phone from a date on, for one or more players
+//      isPreparingPositions — true while new games' positions are being recorded
+//      syncedAt       — when the web exported the games of the last sync (ms), or null
+//      isSyncing      — true while a sync runs: no download may start
+//      syncWithWeb    — copies the web's rows from R2, then restarts the app (snapshotStore.ts)
 //
 //  2) NOTES
 //    Requests run one at a time, as chess.com asks. If the remembered player is no longer held,
@@ -25,15 +29,28 @@
 //    rs7-bridgequiz-native's questionSetContext.tsx; the download steps live here (not in a
 //    screen, as in bridgequiz's sets.tsx) because both screens use them.
 //
+//    The positions of new games are recorded in the background (buildPositionTree_Player), at the
+//    start and after each download: games already recorded are skipped. Closing the app part-way
+//    keeps the games done; the next start carries on. A database failure ends the run until the
+//    next start or download.
+//
 //  3) CHANGE HISTORY
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
 //    2026-12-30 — downloadHistory, missingMonths; months already on the phone are written to
 //                 tgd_gamesdecon at the start (PLAN_games-analysis-app T2, T6)
+//    2026-12-31 — records the games' positions; isPreparingPositions (PLAN_games-analysis-app X3)
+//    2026-12-31 — no month before DEFAULT_DATE_FROM_Player is downloaded (PLAN_games-analysis-app Z6)
+//    2026-12-31 — syncedAt; months a sync covers are not missing
+//                 (PLAN_games-analysis-app Z4)
+//    2027-01-01 — syncWithWeb, isSyncing (PLAN_games-analysis-app Z13)
 //==============================================================================================
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { reloadAppAsync } from 'expo'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { buildPositionTree_Player } from '@/buildPositionTree_Player'
 import { fetchArchivesText, fetchMonthText } from '@/chesscomRemote'
+import { DEFAULT_DATE_FROM_Player } from '@/constants'
 import { checkArchives, type CheckResult } from '@/gameCheck'
 import {
   deconstructHeldMonths,
@@ -43,10 +60,13 @@ import {
   readActiveUsername,
   readArchiveMonths,
   readMonthEntry,
+  readSynced,
   saveArchives,
   saveMonth,
-  writeActiveUsername
+  writeActiveUsername,
+  type Synced
 } from '@/gameStore'
+import { saveDownloadedSnapshot } from '@/snapshotStore'
 import type { HeldPlayer } from '@/types'
 
 type PlayerContextValue = {
@@ -63,6 +83,10 @@ type PlayerContextValue = {
     dateFrom: string,
     onProgress: (done: number, total: number) => void
   ) => Promise<CheckResult<null>>
+  isPreparingPositions: boolean
+  syncedAt: number | null
+  isSyncing: boolean
+  syncWithWeb: (onProgress: (text: string) => void) => Promise<CheckResult<null>>
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
@@ -77,18 +101,50 @@ export function PlayerProvider(props: Props) {
   const [players, setPlayers] = useState<HeldPlayer[]>([])
   const [savedUsername, setSavedUsername] = useState<string | null>(null)
   const [isLoaded, setIsLoaded] = useState(false)
+  const [isPreparingPositions, setIsPreparingPositions] = useState(false)
+  const [synced, setSynced] = useState<Synced | null>(null)
+  const [isSyncing, setIsSyncing] = useState(false)
+
+  const isBuildingRef = useRef(false)
+  const isBuildWantedRef = useRef(false)
 
   useEffect(() => {
     async function load() {
-      const heldPlayers = loadHeldPlayers()
+      const heldSynced = await readSynced()
+      const heldPlayers = loadHeldPlayers(heldSynced)
       const username = await readActiveUsername()
       for (const player of heldPlayers) await deconstructHeldMonths(player)
+      setSynced(heldSynced)
       setPlayers(heldPlayers)
       setSavedUsername(username)
       setIsLoaded(true)
     }
     load()
   }, [])
+
+  //
+  //  The held games change at the start and after each download: record the new games' positions
+  //
+  useEffect(() => {
+    if (isLoaded) buildPositions()
+  }, [isLoaded, players])
+
+  //----------------------------------------------------------------------------------------------
+  //  buildPositions — records the positions of every game not yet done; asked for again while
+  //  running, it goes round once more at the end
+  //----------------------------------------------------------------------------------------------
+  async function buildPositions(): Promise<void> {
+    isBuildWantedRef.current = true
+    if (isBuildingRef.current) return
+    isBuildingRef.current = true
+    setIsPreparingPositions(true)
+    while (isBuildWantedRef.current) {
+      isBuildWantedRef.current = false
+      await buildPositionTree_Player()
+    }
+    isBuildingRef.current = false
+    setIsPreparingPositions(false)
+  }
 
   //----------------------------------------------------------------------------------------------
   //  choosePlayer — makes a held player active and remembers it
@@ -103,7 +159,7 @@ export function PlayerProvider(props: Props) {
   //  reloadPlayers — re-reads the held players (after a download)
   //----------------------------------------------------------------------------------------------
   function reloadPlayers(): void {
-    const heldPlayers = loadHeldPlayers()
+    const heldPlayers = loadHeldPlayers(synced)
     setPlayers(heldPlayers)
   }
 
@@ -204,6 +260,20 @@ export function PlayerProvider(props: Props) {
     return result
   }
 
+  //----------------------------------------------------------------------------------------------
+  //  syncWithWeb — makes the tablet's games, positions and analysis the web's, then restarts the app
+  //  Params:  onProgress — called with a text for the user as it goes on
+  //  Returns: a readable error; when it worked the app restarts instead
+  //----------------------------------------------------------------------------------------------
+  async function syncWithWeb(onProgress: (text: string) => void): Promise<CheckResult<null>> {
+    setIsSyncing(true)
+    const result = await saveDownloadedSnapshot(onProgress)
+    if (result.ok) await reloadAppAsync('Synced with the web')
+    setIsSyncing(false)
+    return result
+  }
+
+  const syncedAt = synced?.at ?? null
   const activeUsername = resolveActiveUsername(players, savedUsername)
   const value: PlayerContextValue = {
     players,
@@ -214,7 +284,11 @@ export function PlayerProvider(props: Props) {
     addPlayer,
     downloadMonth,
     refreshPlayer,
-    downloadHistory
+    downloadHistory,
+    isPreparingPositions,
+    syncedAt,
+    isSyncing,
+    syncWithWeb
   }
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>
@@ -231,16 +305,22 @@ export function usePlayers(): PlayerContextValue {
 }
 
 //----------------------------------------------------------------------------------
-//  missingMonths — the months chess.com has for a player that are not on the phone
+//  missingMonths — the months chess.com has for a player that are not on the phone. The web has every
+//  game of the months before a sync's newest one, so those are not missing
 //  Params:  players  — the held players
 //           username — the player
-//           dateFrom — 'YYYY-MM-DD'; earlier months are left out
+//           dateFrom — 'YYYY-MM-DD'; earlier months are left out, as are any before
+//                      DEFAULT_DATE_FROM_Player
 //  Returns: the month keys, oldest first
 //----------------------------------------------------------------------------------
 export async function missingMonths(players: HeldPlayer[], username: string, dateFrom: string): Promise<string[]> {
   const archiveMonths = await readArchiveMonths(username)
-  const heldMonths = players.find(player => player.username === username)?.months ?? []
-  const firstMonth = dateFrom.slice(0, 7)
+  const player = players.find(held => held.username === username)
+  const heldMonths = player?.months ?? []
+  const syncedMonth = player?.synced?.month ?? ''
+  const earliestDate = dateFrom > DEFAULT_DATE_FROM_Player ? dateFrom : DEFAULT_DATE_FROM_Player
+  const earliestMonth = earliestDate.slice(0, 7)
+  const firstMonth = syncedMonth > earliestMonth ? syncedMonth : earliestMonth
   const monthKeys = archiveMonths.filter(monthKey => monthKey >= firstMonth && !heldMonths.includes(monthKey))
   return monthKeys
 }

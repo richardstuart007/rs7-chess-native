@@ -1,21 +1,24 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    parsePgn — the PGN headers Game review shows, copied from rs7-chess src/lib/parsePgn.ts
-//    (PLAN_analysis-board B1 / B4): the opening name and ECO above the board, and the
-//    termination in the game info line.
+//    parsePgn — reads a game's PGN for its tgd_gamesdecon row, copied from rs7-chess
+//    src/lib/parsePgn.ts.
 //
 //    Exports:
-//      parsePgnHeaders      — eco, ecoUrl, openingName and termination from a PGN
+//      parsePgnHeaders      — eco, ecoUrl, openingName, termination, timeControl and fen from
+//                             a PGN
+//      countMoves           — how many half-moves the game has
 //      parsePgnOpening      — the game's moves without clocks and move numbers
 //      normalizeTermination — chess.com's termination text as rs7-chess's short label
 //
 //  2) NOTES
-//    rs7-chess's parsePgnHeaders also reads UTCDate, TimeControl and Result; the phone takes
-//    those from chess.com's game record, so they are left out.
+//    rs7-chess's parsePgnHeaders also reads UTCDate and Result, not needed here. fen is only here:
+//    the start position of a game that didn't start from the normal one.
 //
 //  3) CHANGE HISTORY
 //    2026-12-26 — new: copied from rs7-chess (PLAN_analysis-board)
 //    2026-12-30 — parsePgnOpening, copied from rs7-chess (PLAN_games-analysis-app T2)
+//    2026-12-31 — countMoves, copied from rs7-chess; headers timeControl and fen
+//                 (PLAN_games-analysis-app Z2)
 //==============================================================================================
 
 export type PgnHeaders = {
@@ -23,10 +26,12 @@ export type PgnHeaders = {
   ecoUrl: string
   openingName: string
   termination: string
+  timeControl: string
+  fen: string
 }
 
 //----------------------------------------------------------------------------------
-//  parsePgnHeaders — parse the headers Game review shows from a PGN string
+//  parsePgnHeaders — parse the headers from a PGN string
 //  Params:  pgn — the game's PGN
 //  Returns: the parsed PGN headers ('' when one is absent)
 //----------------------------------------------------------------------------------
@@ -34,9 +39,31 @@ export function parsePgnHeaders(pgn: string): PgnHeaders {
   const eco = getHeader(pgn, 'ECO')
   const ecoUrl = getHeader(pgn, 'ECOUrl')
   const termination = getHeader(pgn, 'Termination')
+  const timeControl = getHeader(pgn, 'TimeControl')
+  const fen = getHeader(pgn, 'FEN')
   const openingName = extractOpeningName(ecoUrl)
-  const headers: PgnHeaders = { eco, ecoUrl, openingName, termination }
+  const headers: PgnHeaders = { eco, ecoUrl, openingName, termination, timeControl, fen }
   return headers
+}
+
+//----------------------------------------------------------------------------------
+//  countMoves — count half-moves (ply) from PGN move text
+//  Params:  pgn — the game's PGN
+//  Returns: the number of moves in the game
+//----------------------------------------------------------------------------------
+export function countMoves(pgn: string): number {
+  const moveText = pgn.replace(/\[.*?\]\s*/g, '').trim()
+  const cleaned = moveText
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/\$\d+/g, '')
+    .replace(/1-0|0-1|1\/2-1\/2|\*/g, '')
+    .replace(/\d+\.\.\./g, '')
+    .replace(/\d+\./g, '')
+    .trim()
+  if (!cleaned) return 0
+  const moves = cleaned.split(/\s+/).filter(move => move.length > 0)
+  const moveCount = moves.length
+  return moveCount
 }
 
 //----------------------------------------------------------------------------------

@@ -1,23 +1,27 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    GameList — filterable, paged table of the players' games, as rs7-chess's GameList: every
+//    GameList — filterable, paged table of the player's games, as rs7-chess's GameList: every
 //    game on the tablet that matches the filters, newest first, each column's filter above it.
 //
 //    Parameters:
-//      players      — the players on the tablet
 //      onSelectGame — called with the row when it or its Analyze button is tapped
 //      refreshNonce — changed by the caller after a download, to read the games again
 //
 //  2) NOTES
-//    Player and Time apply at once. The other filters are drafts, applied by Refresh, which is
-//    red while a changed filter waits. From, Opening and ECO are global (every screen shares
-//    them); Refresh can't be tapped while From isn't a date.
+//    It shows the one active player (changed on the Games screen). Time applies at once. The other
+//    filters are drafts, applied by Refresh, which is red while a changed filter waits. From,
+//    Color, Opening and ECO are global (the Openings screen sets them); Refresh can't be tapped
+//    while From isn't a date. An opening tapped on the Openings screen is matched exactly, until
+//    the Opening filter is changed here.
 //
-//    Differences from rs7-chess: the page and the applied filters last until the app is closed;
+//    Differences from rs7-chess: no #, Player or Game # column (one player at a time); the page and
+//    the applied filters last until the app is closed;
 //    the table scrolls sideways when the screen is narrower than its columns.
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new, from rs7-chess (PLAN_games-analysis-app T5)
+//    2026-12-31 — the #, Player and Game # columns removed; Color is a global filter; an opening
+//                 from the Openings screen is matched exactly (PLAN_games-analysis-app V1, W4)
 //==============================================================================================
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -28,7 +32,6 @@ import ColorSelect from '@/components/filters/ColorSelect'
 import FilterActionButton from '@/components/filters/FilterActionButton'
 import FilterDateInput, { isValidDate } from '@/components/filters/FilterDateInput'
 import FilterNumberRange from '@/components/filters/FilterNumberRange'
-import FilterPlayerSelect from '@/components/filters/FilterPlayerSelect'
 import FilterTextInput from '@/components/filters/FilterTextInput'
 import FilterTimeClassSelect from '@/components/filters/FilterTimeClassSelect'
 import ResultSelect from '@/components/filters/ResultSelect'
@@ -63,13 +66,12 @@ type CellView = {
 }
 
 type Props = {
-  players: string[]
   onSelectGame: (row: table_GamesDeconRow) => void
   refreshNonce: number
 }
 
 export default function GameList(props: Props) {
-  const { players, onSelectGame, refreshNonce } = props
+  const { onSelectGame, refreshNonce } = props
 
   const [draftFilters, setDraftFilters] = useState<GameFilters>({})
   const [filters, setFilters] = useState<GameFilters>({})
@@ -83,13 +85,16 @@ export default function GameList(props: Props) {
   const [timeClassFilter] = useGlobalFilter('timeClass')
   const [rawDateFromFilter] = useGlobalFilter('dateFrom')
   const [openingFilter] = useGlobalFilter('opening')
+  const [openingNameExactFilter] = useGlobalFilter('openingNameExact')
   const [ecoFilter] = useGlobalFilter('eco')
+  const [colorFilter] = useGlobalFilter('color')
   const setGlobalFilters = useGlobalFilters()
   const dateFromFilter = rawDateFromFilter || DEFAULT_DATE_FROM_Player
 
   const [draftDateFrom, setDraftDateFrom] = useState(dateFromFilter)
   const [draftOpening, setDraftOpening] = useState(openingFilter)
   const [draftEco, setDraftEco] = useState(ecoFilter)
+  const [draftColor, setDraftColor] = useState(colorFilter)
 
   //
   //  Keeps the draft boxes in step when the global values change from another screen, or from
@@ -99,7 +104,8 @@ export default function GameList(props: Props) {
     setDraftDateFrom(dateFromFilter)
     setDraftOpening(openingFilter)
     setDraftEco(ecoFilter)
-  }, [dateFromFilter, openingFilter, ecoFilter])
+    setDraftColor(colorFilter)
+  }, [dateFromFilter, openingFilter, ecoFilter, colorFilter])
 
   const effectiveFilters: GameFilters = useMemo(
     () => ({
@@ -107,9 +113,11 @@ export default function GameList(props: Props) {
       timeClass: timeClassFilter || undefined,
       dateFrom: dateFromFilter,
       opening: openingFilter || undefined,
-      eco: ecoFilter || undefined
+      openingNameExact: openingNameExactFilter || undefined,
+      eco: ecoFilter || undefined,
+      color: colorFilter || undefined
     }),
-    [filters, timeClassFilter, dateFromFilter, openingFilter, ecoFilter]
+    [filters, timeClassFilter, dateFromFilter, openingFilter, openingNameExactFilter, ecoFilter, colorFilter]
   )
 
   //
@@ -153,12 +161,13 @@ export default function GameList(props: Props) {
   }
 
   //----------------------------------------------------------------------------------------------
-  //  handleApplyFilters — applies the draft filters, and the draft date, opening and ECO to the
-  //  global filters
+  //  handleApplyFilters — applies the draft filters, and the draft date, opening, ECO and colour to
+  //  the global filters; a changed opening is matched as part of the name again
   //----------------------------------------------------------------------------------------------
   function handleApplyFilters(): void {
     setFilters(draftFilters)
-    setGlobalFilters({ dateFrom: draftDateFrom, opening: draftOpening, eco: draftEco })
+    const openingNameExact = draftOpening === openingFilter ? openingNameExactFilter : ''
+    setGlobalFilters({ dateFrom: draftDateFrom, opening: draftOpening, openingNameExact, eco: draftEco, color: draftColor })
   }
 
   //----------------------------------------------------------------------------------------------
@@ -174,11 +183,10 @@ export default function GameList(props: Props) {
     filtersKey(draftFilters) !== filtersKey(filters) ||
     draftDateFrom !== dateFromFilter ||
     draftOpening !== openingFilter ||
-    draftEco !== ecoFilter
+    draftEco !== ecoFilter ||
+    draftColor !== colorFilter
   const refreshVariant = filtersPending ? 'pending' : 'primary'
   const isRefreshDisabled = !isValidDate(draftDateFrom)
-  const draftGdid = draftFilters.gdid === undefined ? '' : String(draftFilters.gdid)
-  const draftColor = draftFilters.color ?? ''
   const draftOpponent = draftFilters.opponent ?? ''
   const draftRatingMin = draftFilters.opponentRatingMin ?? ''
   const draftRatingMax = draftFilters.opponentRatingMax ?? ''
@@ -186,15 +194,12 @@ export default function GameList(props: Props) {
   const draftTermination = draftFilters.termination ?? []
 
   const columns: ColumnView[] = [
-    { key: 'number', heading: '#', filter: null },
-    { key: 'player', heading: 'Player', filter: <FilterPlayerSelect players={players} label='' /> },
     {
       key: 'date',
       heading: 'Date',
       filter: <FilterDateInput value={draftDateFrom} onChange={setDraftDateFrom} borderColor={GLOBAL_FILTER_BORDER_COLOR} />
     },
-    { key: 'gdid', heading: 'Game #', filter: <FilterTextInput value={draftGdid} onChange={text => updateFilter('gdid', digitsOf(text))} /> },
-    { key: 'color', heading: 'Color', filter: <ColorSelect value={draftColor} onChange={value => updateFilter('color', value)} label='' /> },
+    { key: 'color', heading: 'Color', filter: <ColorSelect value={draftColor} onChange={setDraftColor} label='' /> },
     { key: 'timeClass', heading: 'Time', filter: <FilterTimeClassSelect label='' /> },
     {
       key: 'opponent',
@@ -247,8 +252,7 @@ export default function GameList(props: Props) {
       )
     }
   ]
-  const firstNumber = (currentPage - 1) * rowsPerPage + 1
-  const gameRows = games.map((row, index) => ({ row, cells: gameCells(row, firstNumber + index) }))
+  const gameRows = games.map(row => ({ row, cells: gameCells(row) }))
   const totalPages = Math.max(1, Math.ceil(totalCount / rowsPerPage))
   const showLoading = loading && games.length === 0
   const showNoGames = !loading && games.length === 0
@@ -306,17 +310,6 @@ export default function GameList(props: Props) {
 }
 
 //----------------------------------------------------------------------------------
-//  digitsOf — the number typed in a text box
-//  Params:  text — the text
-//  Returns: its digits as a number, or null when there are none
-//----------------------------------------------------------------------------------
-function digitsOf(text: string): number | null {
-  const digits = text.replace(/\D/g, '')
-  const value = digits === '' ? null : Number(digits)
-  return value
-}
-
-//----------------------------------------------------------------------------------
 //  filtersKey — the filters as text, to compare two sets whatever order they were set in
 //  Params:  filters — the filters
 //  Returns: the text
@@ -328,11 +321,10 @@ function filtersKey(filters: GameFilters): string {
 
 //----------------------------------------------------------------------------------
 //  gameCells — one game's cells, in column order, as rs7-chess shows them
-//  Params:  row        — the game
-//           gameNumber — its place in the list, from 1
+//  Params:  row — the game
 //  Returns: the cells (the Analyze button is drawn by the table)
 //----------------------------------------------------------------------------------
-export function gameCells(row: table_GamesDeconRow, gameNumber: number): CellView[] {
+export function gameCells(row: table_GamesDeconRow): CellView[] {
   const playerRating = row.gd_player_color === 'white' ? row.gd_white_rating : row.gd_black_rating
   const isLostToWeaker = row.gd_player_result === 'loss' && row.gd_opponent_rating < playerRating
   const isBeatStronger = row.gd_player_result === 'win' && row.gd_opponent_rating > playerRating
@@ -340,10 +332,7 @@ export function gameCells(row: table_GamesDeconRow, gameNumber: number): CellVie
   if (isLostToWeaker) oppRatingColor = OPP_RATING_COLORS.lostToWeaker
   else if (isBeatStronger) oppRatingColor = OPP_RATING_COLORS.beatStronger
   const cells: CellView[] = [
-    { key: 'number', text: String(gameNumber) },
-    { key: 'player', text: row.gd_player },
     { key: 'date', text: dateText(row.gd_end_time) },
-    { key: 'gdid', text: String(row.gd_gdid) },
     { key: 'color', text: row.gd_player_color },
     { key: 'timeClass', text: row.gd_time_class },
     { key: 'opponent', text: row.gd_opponent_username },
@@ -383,10 +372,7 @@ function twoDigits(value: number): string {
 const cell = { justifyContent: 'center', paddingRight: 8 } as const
 
 const cellStyles = StyleSheet.create({
-  number: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.number },
-  player: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.player },
   date: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.date },
-  gdid: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.gdid },
   color: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.color },
   timeClass: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.timeClass },
   opponent: { ...cell, width: GAME_LIST_COLUMN_WIDTHS.opponent },

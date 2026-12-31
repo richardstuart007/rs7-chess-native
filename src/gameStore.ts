@@ -9,13 +9,15 @@
 //      saveMonth         — checks and stores one month, notes its ETag and download time, and
 //                          writes its games to tgd_gamesdecon
 //      deconstructHeldMonths — writes months already on the phone to tgd_gamesdecon
-//      findGame          — one stored game
 //      markMonthChecked  — notes that chess.com said a month is unchanged (304)
 //      readMonth         — one stored month's games
 //      readMonthEntry    — one month's index.json entry (ETag, downloaded at)
 //      isMonthFinished   — whether a stored month can never change again (K5)
 //      readActiveUsername / writeActiveUsername — the active player, remembered across restarts
 //      readAnalysisChoices / writeAnalysisChoice — the Game Analysis Depth and Threads last chosen
+//      readDatabaseName  — the database file in use
+//      readSynced        — the sync that made it, or null
+//      writeSyncedDatabase — switches to the file a sync made
 //
 //  2) NOTES
 //    K4: a folder per player, games/<username>/, holding archives.json (the archive list as
@@ -32,12 +34,25 @@
 //                 writeActiveUsername keeps the other settings (PLAN_analysis-board T1)
 //    2026-12-30 — a month's games also go to tgd_gamesdecon (saveMonth, deconstructHeldMonths);
 //                 findGame (PLAN_games-analysis-app T2)
+//    2026-12-31 — a month notes which database its games were written to, so a new database gets
+//                 them all again; months before DEFAULT_DATE_FROM_Player are left out; findGame
+//                 removed, a game is read from tgd_gamesdecon (PLAN_games-analysis-app Z)
+//    2026-12-31 — the settings also hold the database in use and its sync; a synced
+//                 player is held without month files (PLAN_games-analysis-app Z4)
 //==============================================================================================
 
 import { Directory, File, Paths } from 'expo-file-system'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
-import { ANALYSIS_DEPTH_CHOICES, ANALYSIS_THREADS, ANALYSIS_THREADS_CHOICES, STOCKFISH_REANALYZE_DEFAULT_DEPTH } from '@/constants'
+import {
+  ANALYSIS_DEPTH_CHOICES,
+  ANALYSIS_THREADS,
+  ANALYSIS_THREADS_CHOICES,
+  DATABASE_NAME,
+  DATABASE_NAME_ALTERNATE,
+  DEFAULT_DATE_FROM_Player,
+  STOCKFISH_REANALYZE_DEFAULT_DEPTH
+} from '@/constants'
 import { deconstructGames_Player } from '@/deconstructGames_Player'
 import { checkArchives, checkMonth, type CheckResult } from '@/gameCheck'
 import type { ChesscomGame, HeldPlayer, MonthIndex, MonthIndexEntry } from '@/types'
@@ -51,16 +66,27 @@ const SAFE_USERNAME = /^[a-z0-9_-]+$/
 
 //
 //  rs7_ch_settings.json: the active player, and the Game Analysis Depth and Threads last chosen
-//  (PLAN_analysis-board T1)
+//  (PLAN_analysis-board T1); the database file in use and, when a sync
+//  made it, when the web exported its rows (ms) and each player's newest month in it
 //
-type Settings = { active_username: string; analysis_depth: number; analysis_threads: number }
+export type Synced = { at: number; months: Record<string, string> }
+type Settings = {
+  active_username: string
+  analysis_depth: number
+  analysis_threads: number
+  database_name: string
+  synced: Synced
+}
 
 //----------------------------------------------------------------------------------
 //  loadHeldPlayers — every player on the phone
-//  Returns: the players (A–Z), each with the month keys held (oldest first)
+//  Params:  synced — the sync that made the database in use (readSynced), or null
+//  Returns: the players (A–Z), each with the month keys held (oldest first); a player whose games
+//           all came from the sync has none
 //----------------------------------------------------------------------------------
-export function loadHeldPlayers(): HeldPlayer[] {
+export function loadHeldPlayers(synced: Synced | null): HeldPlayer[] {
   const players: HeldPlayer[] = []
+  const syncedMonths = synced?.months ?? {}
   try {
     const folder = gamesFolder()
     if (folder.exists) {
@@ -71,7 +97,7 @@ export function loadHeldPlayers(): HeldPlayer[] {
           .filter(file => file instanceof File && MONTH_FILENAME.test(file.name))
           .map(file => file.name.replace('.json', ''))
           .sort()
-        players.push({ username: entry.name, months })
+        players.push({ username: entry.name, months, synced: null })
       }
     }
   } catch (error) {
@@ -81,6 +107,12 @@ export function loadHeldPlayers(): HeldPlayer[] {
       lg_msg: 'Players on the phone not read: ' + (error as Error).message,
       lg_severity: 'E'
     })
+  }
+  for (const [username, month] of Object.entries(syncedMonths)) {
+    const playerSynced = { at: synced?.at ?? 0, month }
+    const held = players.find(player => player.username === username)
+    if (held === undefined) players.push({ username, months: [], synced: playerSynced })
+    else held.synced = playerSynced
   }
   players.sort((a, b) => a.username.localeCompare(b.username))
   return players
@@ -130,8 +162,9 @@ export async function saveMonth(
   if (!checked.ok) return checked
   const saved = await writePlayerFile(username, `${monthKey}.json`, text)
   if (!saved.ok) return saved
-  const { ok: is_deconstructed } = await deconstructGames_Player(username, checked.data)
-  await writeMonthEntry(username, monthKey, { etag, downloaded_at: Date.now(), is_deconstructed })
+  const { ok } = await deconstructGames_Player(username, checked.data)
+  const deconstructed_in = ok ? DATABASE_NAME : undefined
+  await writeMonthEntry(username, monthKey, { etag, downloaded_at: Date.now(), deconstructed_in })
   return checked
 }
 
@@ -142,33 +175,15 @@ export async function saveMonth(
 //----------------------------------------------------------------------------------
 export async function deconstructHeldMonths({ username, months }: HeldPlayer): Promise<void> {
   const index = await readIndex(username)
+  const firstMonth = DEFAULT_DATE_FROM_Player.slice(0, 7)
   for (const monthKey of months) {
     const entry = index[monthKey] ?? { etag: null, downloaded_at: 0 }
-    if (entry.is_deconstructed) continue
+    if (monthKey < firstMonth || entry.deconstructed_in === DATABASE_NAME) continue
     const games = await readMonth(username, monthKey)
     if (games === null) continue
     const { ok } = await deconstructGames_Player(username, games)
-    if (ok) await writeMonthEntry(username, monthKey, { ...entry, is_deconstructed: true })
+    if (ok) await writeMonthEntry(username, monthKey, { ...entry, deconstructed_in: DATABASE_NAME })
   }
-}
-
-//----------------------------------------------------------------------------------
-//  findGame — one stored game, from the month it ended in; a game that ended close to
-//  midnight may be in the month before or after
-//  Params:  username — the player
-//           url      — the game's chess.com url
-//           end_time — when it ended (seconds since 1970)
-//  Returns: the game, or null when it is not on the phone
-//----------------------------------------------------------------------------------
-export async function findGame(username: string, url: string, end_time: number): Promise<ChesscomGame | null> {
-  const ended = new Date(end_time * 1000)
-  for (const monthOffset of [0, -1, 1]) {
-    const monthStart = new Date(Date.UTC(ended.getUTCFullYear(), ended.getUTCMonth() + monthOffset, 1))
-    const monthGames = await readMonth(username, monthStart.toISOString().slice(0, 7))
-    const found = monthGames?.find(game => game.url === url)
-    if (found !== undefined) return found
-  }
-  return null
 }
 
 //----------------------------------------------------------------------------------
@@ -264,6 +279,42 @@ export async function readAnalysisChoices(): Promise<{ analysis_depth: number; a
 //----------------------------------------------------------------------------------
 export async function writeAnalysisChoice(choice: { analysis_depth: number } | { analysis_threads: number }): Promise<void> {
   await writeSettings(choice)
+}
+
+//----------------------------------------------------------------------------------
+//  readDatabaseName — the database file in use
+//  Returns: the one the last sync made, or DATABASE_NAME; a file of an earlier DATABASE_NAME is
+//           never used again
+//----------------------------------------------------------------------------------
+export async function readDatabaseName(): Promise<string> {
+  const settings = await readSettings()
+  const isAlternate = settings.database_name === DATABASE_NAME_ALTERNATE
+  const databaseName = isAlternate ? DATABASE_NAME_ALTERNATE : DATABASE_NAME
+  return databaseName
+}
+
+//----------------------------------------------------------------------------------
+//  readSynced — the sync that made the database in use
+//  Returns: when the web exported it and each player's newest month in it; null when the tablet filled it itself
+//----------------------------------------------------------------------------------
+export async function readSynced(): Promise<Synced | null> {
+  const settings = await readSettings()
+  const databaseName = await readDatabaseName()
+  const synced = settings.database_name === databaseName ? (settings.synced ?? null) : null
+  return synced
+}
+
+//----------------------------------------------------------------------------------
+//  writeSyncedDatabase — switches to the file a sync made, from the next start of the app on
+//  Params:  database_name — the file
+//           synced        — when the web exported it and each player's newest month in it
+//  Returns: false when it could not be saved: the database in use stays
+//----------------------------------------------------------------------------------
+export async function writeSyncedDatabase(database_name: string, synced: Synced): Promise<boolean> {
+  await writeSettings({ database_name, synced })
+  const settings = await readSettings()
+  const isWritten = settings.database_name === database_name && settings.synced?.at === synced.at
+  return isWritten
 }
 
 //----------------------------------------------------------------------------------

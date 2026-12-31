@@ -1,17 +1,19 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    GraphScreen — "Rating Graph", as rs7-chess's /graph page: RatingChart behind the Player,
-//    From, Time and Records filters. Opened from the Games screen.
+//    GraphScreen — "Rating Graph", as rs7-chess's /graph page: RatingChart behind the From,
+//    Time and Records filters, for the player on the Games screen. Opened from there.
 //
 //  2) NOTES
-//    Player and Time apply at once (shared with every screen). From (also shared) and Records are
-//    drafts, applied by Refresh. The graph covers the months on the tablet; older ones are
+//    Time applies at once (shared with every screen). From (also shared) and Records are drafts,
+//    applied by Refresh. rs7-chess's page also has a Player filter, whose "All" draws a line per
+//    player; here every screen shows one player. The graph covers the months on the tablet; older ones are
 //    downloaded from the Games screen.
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new, from rs7-chess (PLAN_games-analysis-app T7)
 //    2026-12-31 — the dropdowns have a set width; buttons work on the first tap while the keyboard
 //                 is open (PLAN_games-analysis-app U3, U4)
+//    2026-12-31 — Player dropdown removed (PLAN_games-analysis-app V3)
 //==============================================================================================
 
 import { useEffect, useMemo, useState } from 'react'
@@ -22,7 +24,6 @@ import RatingChart from '@/components/charts/RatingChart'
 import FilterActionButton from '@/components/filters/FilterActionButton'
 import FilterDateInput, { isValidDate } from '@/components/filters/FilterDateInput'
 import FilterGraphTimeClassSelect from '@/components/filters/FilterGraphTimeClassSelect'
-import FilterPlayerSelect from '@/components/filters/FilterPlayerSelect'
 import FilterSelect from '@/components/filters/FilterSelect'
 import {
   APP_FONTS,
@@ -30,8 +31,7 @@ import {
   DEFAULT_GRAPH_LIMIT,
   GLOBAL_FILTER_BORDER_COLOR,
   GRAPH_FILTER_WIDTH,
-  GRAPH_LIMIT_OPTIONS,
-  GRAPH_PLAYER_FILTER_WIDTH
+  GRAPH_LIMIT_OPTIONS
 } from '@/constants'
 import type { GameFilters } from '@/games'
 import { useGlobalFilter } from '@/globalFilterContext'
@@ -80,21 +80,11 @@ export default function GraphScreen() {
   //
   const showChart = timeClassFilter !== ''
 
-  //
-  //  FilterPlayerSelect draws nothing for one player, so its box is left out too
-  //
-  const showPlayerFilter = usernames.length > 1
-
   return (
     <MyScreenScroll keyboardShouldPersistTaps='handled'>
       <View style={styles.bar}>
         <Text style={styles.title}>Rating Graph</Text>
         <View style={styles.filters}>
-          {showPlayerFilter && (
-            <View style={styles.playerSelect}>
-              <FilterPlayerSelect players={usernames} />
-            </View>
-          )}
           <View style={styles.date}>
             <FilterDateInput label='From' value={draftDateFrom} onChange={setDraftDateFrom} borderColor={GLOBAL_FILTER_BORDER_COLOR} />
           </View>
@@ -127,6 +117,5 @@ const styles = StyleSheet.create({
   title: { fontFamily: APP_FONTS.bold, fontSize: 24, color: '#000000' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
   date: { width: 110 },
-  select: { width: GRAPH_FILTER_WIDTH },
-  playerSelect: { width: GRAPH_PLAYER_FILTER_WIDTH }
+  select: { width: GRAPH_FILTER_WIDTH }
 })

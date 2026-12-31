@@ -19,30 +19,32 @@
 //    The phone's own records (PLAN_chesscom-download K4):
 //    MonthIndexEntry — one month on the phone: its ETag from chess.com (null when none) and when
 //                      it was downloaded (or last confirmed unchanged), in ms since 1970;
-//                      is_deconstructed once its games are in tgd_gamesdecon
+//                      deconstructed_in is the database (DATABASE_NAME) its games were written to
 //    MonthIndex      — index.json: month key ('YYYY-MM') → MonthIndexEntry
 //    HeldPlayer      — a player on the phone: username (lower case) and the month keys held,
-//                      oldest first
+//                      oldest first; synced is set when their games came from a sync: when the web
+//                      exported them (ms), and the month ('YYYY-MM') of the newest one
+//    table_Export    — texp_export, the one row that says what a snapshot from rs7-chess is:
+//                      exp_version (file format), exp_exported_at (ISO, UTC), exp_results_to (the
+//                      newest game's date, 'YYYY-MM-DD')
 //
 //    Engine compare (PLAN_engine-compare; rs7-chess's column names kept):
 //    table_GamesDecon — the compare game's tgd_gamesdecon row (src/data/compareGame.json)
-//    table_GamesDeconRow — a tgd_gamesdecon row on the phone (SCHEMA_STEPS 3): rs7-chess's
-//                      columns without gd_pgn; gd_is_rated is 1 or 0 (SQLite)
+//    table_GamesDeconRow — a tgd_gamesdecon row on the phone: rs7-chess's columns; gd_is_rated
+//                      and gd_positions_purged are 1 or 0 (SQLite)
 //    table_GameEvals  — one tgev_game_evals row, rs7-chess's columns (gev_cp from White's side;
 //                      gev_gevid / gev_gdid left out): the compare game's saved rows and, since
-//                      2026-12-26, the rows Game review stores (gev_best_line / gev_cp_change
+//                      2026-12-31, the phone's own table (gev_best_line / gev_cp_change
 //                      are absent in the compare file)
 //    CompareGameFile  — the whole file: the game row and its eval rows, by gev_ply
 //    NativePositionResult — the phone's native Stockfish result for one position: its FEN, cp
 //                      from White's side (mate as ±(MATE_CP − n)), best move (UCI), depth
 //                      reached, nodes/s and search time
-//    NativeResults    — compare/<gd_gdid>.json (and v1.0.8's analysis/<game id>.json, converted
-//                      once): position index ('0' = start position, 'n' = after gev_ply n − 1)
-//                      → NativePositionResult
+//    NativeResults    — compare/<gd_gdid>.json: position index ('0' = start position, 'n' = after
+//                      gev_ply n − 1) → NativePositionResult
 //
 //    Game review (PLAN_game-review):
-//    ResultFolder       — where a game's results file lives: 'compare' or 'analysis'
-//    GameEvalsFile      — analysis/<game id>.json: the game's tgev_game_evals rows, by gev_ply
+//    ResultFolder       — where a game's results file lives: 'compare'
 //    GamePly            — one move of a game read from its PGN: gev_ply (0 = White's first move),
 //                         SAN, UCI from / to squares and the FEN after it
 //    MoveClassification — a move's badge from its cp loss, rs7-chess's four values
@@ -58,6 +60,9 @@
 //    PoseEval  — a position's score from tpose_positions_eval (pose_cp from White's side)
 //    PoseEvals — 4-field FEN (pos_fen) → PoseEval
 //
+//    Openings (PLAN_games-analysis-app W):
+//    OpeningScore — one opening's games and score (score_pct: win 100, draw 50, loss 0, averaged)
+//
 //  3) CHANGE HISTORY
 //    2026-12-23 — new: engine test
 //    2026-12-24 — SearchReadout.networkText added (test item 4: built-in networks)
@@ -69,6 +74,12 @@
 //    2026-12-26 — MultiPvResult, InfiniteAnalysisUpdate (PLAN_analysis-board)
 //    2026-12-30 — PoseEval, PoseEvals (PLAN_move-pieces-analyse-variations)
 //    2026-12-30 — table_GamesDeconRow; MonthIndexEntry.is_deconstructed (PLAN_games-analysis-app T)
+//    2026-12-31 — OpeningScore (PLAN_games-analysis-app W)
+//    2026-12-31 — table_GamesDeconRow has every column; MonthIndexEntry.deconstructed_in replaces
+//                 is_deconstructed; GameEvalsFile and the 'analysis' folder removed
+//                 (PLAN_games-analysis-app Z)
+//    2026-12-31 — HeldPlayer.synced (PLAN_games-analysis-app Z4)
+//    2027-01-01 — table_Export (PLAN_games-analysis-app Z11)
 //==============================================================================================
 
 export type EngineLink = {
@@ -126,7 +137,7 @@ export type ChesscomMonth = {
 export type MonthIndexEntry = {
   etag: string | null
   downloaded_at: number
-  is_deconstructed?: boolean
+  deconstructed_in?: string
 }
 
 export type MonthIndex = Record<string, MonthIndexEntry>
@@ -134,6 +145,13 @@ export type MonthIndex = Record<string, MonthIndexEntry>
 export type HeldPlayer = {
   username: string
   months: string[]
+  synced: { at: number; month: string } | null
+}
+
+export type table_Export = {
+  exp_version: number
+  exp_exported_at: string
+  exp_results_to: string
 }
 
 export type table_GamesDecon = {
@@ -156,11 +174,20 @@ export type table_GamesDecon = {
   gd_pgn: string | null
 }
 
-export type table_GamesDeconRow = Omit<table_GamesDecon, 'gd_pgn'> & {
+export type table_GamesDeconRow = table_GamesDecon & {
   gd_is_rated: number
   gd_termination: string | null
   gd_opening_moves: string | null
   gd_chesscom_uuid: string | null
+  gd_positions_purged: number
+  gd_final_eval: number | null
+}
+
+export type OpeningScore = {
+  gd_eco_code: string
+  gd_opening_name: string
+  games: number
+  score_pct: number
 }
 
 export type table_GameEvals = {
@@ -191,11 +218,7 @@ export type NativePositionResult = {
 
 export type NativeResults = Record<string, NativePositionResult>
 
-export type ResultFolder = 'compare' | 'analysis'
-
-export type GameEvalsFile = {
-  tgev_game_evals: table_GameEvals[]
-}
+export type ResultFolder = 'compare'
 
 export type GamePly = {
   gev_ply: number

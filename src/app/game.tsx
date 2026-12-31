@@ -13,9 +13,7 @@
 //      tablet sideways — that column, the Moves table, then the tabs, side by side
 //
 //    Parameters (route params, from the Games list):
-//      username — the game's player (gd_player, lower case)
-//      end_time — when the game ended (gd_end_time): finds the month file it is in
-//      url      — the game's chess.com url (its key in that file)
+//      gdid — the game (gd_gdid)
 //
 //  2) NOTES
 //    Pieces can be dragged, as rs7-chess: a move other than the game's own starts a variation
@@ -29,10 +27,9 @@
 //    space left; sideways the board is sized to the height. Moves (MoveTable, tap a move to show
 //    it), Analysis (GameAnalysisPanel: Depth and Threads, both remembered on the phone) and
 //    Position (PositionAnalysisPanel: the position on the board with several engine lines).
-//    Analysis is kept as rs7-chess's tgev_game_evals rows in analysis/<game id>.json (a v1.0.8
-//    per-position file is converted on open); a run starts at ANALYSIS_FROM_MOVE and skips rows
-//    saved at the chosen depth or deeper. A Position Analysis is saved into the row of the move
-//    into that position when deeper. Every position analysed is also kept in the FEN store
+//    Analysis is kept in tgev_game_evals, as rs7-chess; a run starts at ANALYSIS_FROM_MOVE and skips
+//    rows saved at the chosen depth or deeper. A Position Analysis replaces the score of the
+//    position it analysed, whatever its depth, and the next move's when deeper. Every position analysed is also kept in the FEN store
 //    (chessdb.ts), for any game or variation that reaches it; the scores shown are the deeper of
 //    the two. The game analysis and a Position Analysis never run
 //    together. Leaving the screen stops a game run after the current position and a Position
@@ -43,6 +40,10 @@
 //    A green arrow shows the engine's best move in the position on the board, when it has been
 //    analysed. The tablet's eval line also names the better move when the move just played wasn't
 //    the engine's choice.
+//
+//    The Position tab also lists the player's games that reached the position on the board
+//    (PositionGames); a game tapped there opens in place of this one, so Back still returns to the
+//    screen this one was opened from (as rs7-chess).
 //
 //  3) CHANGE HISTORY
 //    2026-12-25 — new: game review proof of concept (PLAN_game-review)
@@ -73,10 +74,15 @@
 //                 (PLAN_move-pieces-analyse-variations)
 //    2026-12-30 — best-move arrow; the better move in the eval line (PLAN_games-analysis-app G10)
 //    2026-12-30 — route param end_time in place of month (PLAN_games-analysis-app T5)
+//    2026-12-31 — the games that reached the position, and move counts in the Moves table
+//                 (PLAN_games-analysis-app X5, X6)
+//    2026-12-31 — the game is read from tgd_gamesdecon and its analysis from tgev_game_evals;
+//                 route param gdid in place of username, end_time and url
+//                 (PLAN_games-analysis-app Z2)
 //==============================================================================================
 
 import { Chess, type Square } from 'chess.js'
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { type ChessboardOptions, type PieceDropHandlerArgs } from 'react-native-chessboardjs'
@@ -88,6 +94,7 @@ import {
   addBranch,
   addPvBranch,
   buildTree,
+  collectNodesFromMove,
   findMainLineAncestor,
   getCurrentMoveLabel,
   getMainLineIndex,
@@ -97,6 +104,7 @@ import {
   type MoveNode
 } from '@/analysisTree'
 import { getPositionEvaluationsBulk, persistAnalysisLines } from '@/chessdb'
+import { getMovePlayCounts_player, type PositionGameHit } from '@/chessdb_player'
 import { type ClassificationCounts } from '@/components/GameAnalysisPanel'
 import GameBoardColumn, { type BarSide } from '@/components/GameBoardColumn'
 import GameTabs, { GAME_TABS, TABLET_GAME_TABS, type GameTab } from '@/components/GameTabs'
@@ -111,6 +119,7 @@ import {
   EVAL_POSITIVE_COLOR,
   GAME_BOARD_SIZE,
   LAST_MOVE_SQUARE_COLOR,
+  MOVE_COUNT_MIN_MOVE,
   STOCKFISH_DEEP_ANALYSIS_DEPTH,
   STOCKFISH_DEEP_ANALYSIS_MULTIPV,
   STOCKFISH_REANALYZE_DEFAULT_DEPTH
@@ -118,18 +127,15 @@ import {
 import { useIsTablet } from '@/deviceLayout'
 import { truncateFen } from '@/fen'
 import { formatCp } from '@/formatCp'
-import { applyPositionAnalysis, loadGameEvals, mergeGameEvalRows } from '@/gameEvals'
-import { gameIdFromUrl, gamePositionFens, readGamePlies, type GamePlies } from '@/gamePositions'
-import { findGame, readAnalysisChoices, writeAnalysisChoice } from '@/gameStore'
+import { loadGameEvals, mergeGameEvalRows } from '@/gameEvals'
+import { gamePositionFens, readGamePlies, type GamePlies } from '@/gamePositions'
+import { getGameById } from '@/games'
+import { readAnalysisChoices, writeAnalysisChoice } from '@/gameStore'
 import { buildPlyReviews, type PlyReview } from '@/moveReview'
-import { normalizeTermination, parsePgnHeaders } from '@/parsePgn'
-import { saveGameEvals } from '@/resultStore'
-import type { ChesscomGame, InfiniteAnalysisUpdate, MultiPvResult, PoseEvals, table_GameEvals } from '@/types'
+import type { InfiniteAnalysisUpdate, MultiPvResult, PoseEvals, table_GameEvals, table_GamesDeconRow } from '@/types'
 
 type RouteParams = {
-  username: string
-  end_time: string
-  url: string
+  gdid: string
 }
 
 const SCREEN_PADDING = 16
@@ -145,7 +151,7 @@ const NO_BAR_SIDE: BarSide = { username: '', rating: 0, score: '' }
 const EMPTY_TREE: AnalysisTree = buildTree([], [''])
 
 export default function GameReviewScreen() {
-  const [game, setGame] = useState<ChesscomGame | null>(null)
+  const [game, setGame] = useState<table_GamesDeconRow | null>(null)
   const [gamePlies, setGamePlies] = useState<GamePlies | null>(null)
   const [tree, setTree] = useState<AnalysisTree | null>(null)
   const [currentNode, setCurrentNode] = useState<MoveNode | null>(null)
@@ -155,6 +161,7 @@ export default function GameReviewScreen() {
 
   const [gameEvalRows, setGameEvalRows] = useState<table_GameEvals[]>([])
   const [poseEvals, setPoseEvals] = useState<PoseEvals>({})
+  const [moveCounts, setMoveCounts] = useState<Record<string, number>>({})
   const [depth, setDepth] = useState<number>(STOCKFISH_REANALYZE_DEFAULT_DEPTH)
   const [threads, setThreads] = useState<number>(ANALYSIS_THREADS)
   const [isRunning, setIsRunning] = useState(false)
@@ -178,17 +185,18 @@ export default function GameReviewScreen() {
   const windowSize = useWindowDimensions()
   const isTablet = useIsTablet()
 
-  const { username, end_time, url } = useLocalSearchParams<RouteParams>()
-  const gameId = gameIdFromUrl(url)
+  const { gdid: gdidParam } = useLocalSearchParams<RouteParams>()
+  const gdid = Number(gdidParam)
+  const player = game?.gd_player ?? ''
 
   useEffect(() => {
     async function load() {
-      const found = await findGame(username, url, Number(end_time))
+      const found = await getGameById(gdid)
       if (found === null) {
         setMessage('This game is no longer on the phone.')
         return
       }
-      const plies = readGamePlies(found.pgn)
+      const plies = readGamePlies(found.gd_pgn ?? '')
       if (plies === null) setMessage("This game's moves could not be read.")
       setGame(found)
       setGamePlies(plies)
@@ -201,14 +209,39 @@ export default function GameReviewScreen() {
       const fens = gamePositionFens(plies)
       const history = plies.plies.map(({ gev_san, from, to }) => ({ san: gev_san, from, to }))
       setTree(buildTree(history, fens))
-      if (gameId !== null) {
-        const heldRows = await loadGameEvals(gameId, plies.plies, fens)
-        setGameEvalRows(heldRows)
-      }
+      const heldRows = await loadGameEvals(gdid)
+      setGameEvalRows(heldRows)
       await loadPoseEvals(fens)
     }
     load()
-  }, [username, end_time, url, gameId])
+  }, [gdid])
+
+  //
+  //  How often the player's games went on with each move, one lookup per tree change
+  //
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadMoveCounts() {
+      if (tree === null) return
+      const nodes = collectNodesFromMove(tree.root, MOVE_COUNT_MIN_MOVE)
+      const countsByFen = await getMovePlayCounts_player(
+        nodes.map(node => node.fenBefore),
+        player
+      )
+      if (cancelled) return
+      const countsByNodeId: Record<string, number> = {}
+      for (const node of nodes) {
+        const count = countsByFen[truncateFen(node.fenBefore)]?.[node.san]
+        if (count !== undefined) countsByNodeId[node.id] = count
+      }
+      setMoveCounts(countsByNodeId)
+    }
+    loadMoveCounts()
+    return () => {
+      cancelled = true
+    }
+  }, [tree, player])
 
   //
   //  The Depth and Threads last chosen (T1)
@@ -247,7 +280,7 @@ export default function GameReviewScreen() {
   //  rows already saved at that depth or deeper are kept
   //----------------------------------------------------------------------------------------------
   async function handleRun(): Promise<void> {
-    if (gameId === null || gamePlies === null || isAnalyzing) return
+    if (gamePlies === null || isAnalyzing) return
     const runDepth = depth
     setResultMessage('')
     setErrorText('')
@@ -264,7 +297,7 @@ export default function GameReviewScreen() {
     setStatusText('')
     try {
       const runResult = await runGameAnalysis({
-        id: gameId,
+        gdid,
         plies: gamePlies.plies,
         positionFens,
         firstPositionIndex,
@@ -288,6 +321,8 @@ export default function GameReviewScreen() {
       setRunPositionIndex(null)
       setIsRunning(false)
     }
+    const savedRows = await loadGameEvals(gdid)
+    setGameEvalRows(savedRows)
     await loadPoseEvals(positionFens)
   }
 
@@ -331,7 +366,7 @@ export default function GameReviewScreen() {
   //----------------------------------------------------------------------------------------------
   //  handleAnalyzePosition — Analyze Position: the position on the board, several lines; when it
   //  ends (depth reached or Stop) the position and each line's are saved in the FEN store, and
-  //  on the game's own moves the top line also into the move's row if deeper (P5a)
+  //  on the game's own moves also into the game's rows (persistAnalysisLines)
   //----------------------------------------------------------------------------------------------
   async function handleAnalyzePosition(): Promise<void> {
     if (gamePlies === null || fen === null || isRunning || isAnalyzing) return
@@ -353,18 +388,13 @@ export default function GameReviewScreen() {
         onUpdate: setPositionUpdate,
         registerStop: handleRegisterStop
       })
-      const topLine = latest?.lines[0] ?? null
-      if (latest !== null && topLine !== null) {
-        const saved = await persistAnalysisLines(fen, latest.lines, latest.depth)
+      if (latest !== null && latest.lines.length > 0) {
+        const gameOfPosition = runIndex === null ? null : { gdid, ply: runIndex - 1, plies: gamePlies.plies }
+        const saved = await persistAnalysisLines(fen, latest.lines, latest.depth, gameOfPosition)
         setSaveAnalysisMessage(`Updated ${saved.updated} of ${saved.total} positions`)
         await loadPoseEvals([fen, ...nextFens])
-        if (gameId !== null && runIndex !== null) {
-          const applied = applyPositionAnalysis(gameEvalRows, runIndex, topLine.cp, latest.depth)
-          if (applied.isUpdated) {
-            await saveGameEvals(gameId, applied.rows)
-            setGameEvalRows(applied.rows)
-          }
-        }
+        const savedRows = await loadGameEvals(gdid)
+        setGameEvalRows(savedRows)
       }
     } catch (error) {
       const text = (error as Error).message
@@ -469,6 +499,14 @@ export default function GameReviewScreen() {
   }
 
   //----------------------------------------------------------------------------------------------
+  //  handleSelectGame — a game tapped in the Position tab: opened in place of this one
+  //  Params:  hit — the game
+  //----------------------------------------------------------------------------------------------
+  function handleSelectGame(hit: PositionGameHit): void {
+    router.replace({ pathname: '/game', params: { gdid: String(hit.gdid) } })
+  }
+
+  //----------------------------------------------------------------------------------------------
   //  handleFlip — turns the board round
   //----------------------------------------------------------------------------------------------
   function handleFlip(): void {
@@ -494,7 +532,7 @@ export default function GameReviewScreen() {
   const positionIndex = showVariation ? null : mainLineIndex + 1
   const lastMainLineNode = tree?.mainLine[tree.mainLine.length - 1] ?? null
   const nextNode = (currentNode ?? tree?.root)?.children[0] ?? null
-  const isWhite = game !== null && game.white.username.toLowerCase() === username
+  const isWhite = game !== null && game.gd_player_color === 'white'
   const ownOrientation = isWhite ? 'white' : 'black'
   const flippedOrientation = isWhite ? 'black' : 'white'
   //
@@ -531,13 +569,13 @@ export default function GameReviewScreen() {
   //  rs7-chess's board column: the opening line, the two player bars (the player at the bottom
   //  unless flipped) and the game info line
   //
-  const pgnHeaders = game === null ? null : parsePgnHeaders(game.pgn)
-  const openingText = game === null || pgnHeaders === null ? '' : openingLine(pgnHeaders.openingName, pgnHeaders.eco, game.time_class)
-  const barSides = game === null ? null : playerBarSides(game, isWhite)
+  const openingText = game === null ? '' : openingLine(game.gd_opening_name ?? '', game.gd_eco_code ?? '', game.gd_time_class)
+  const barSides = game === null ? null : playerBarSides(game)
   const topSide = barSides === null ? NO_BAR_SIDE : isBoardFlipped ? barSides.own : barSides.opponent
   const bottomSide = barSides === null ? NO_BAR_SIDE : isBoardFlipped ? barSides.opponent : barSides.own
   const finalRow = shownEvalRows.find(row => row.gev_ply === lastIndex - 1) ?? null
-  const infoText = game === null ? '' : gameInfoLine(gameId, game.end_time, normalizeTermination(pgnHeaders?.termination), finalRow?.gev_cp ?? null)
+  const finalCp = finalRow?.gev_cp ?? game?.gd_final_eval ?? null
+  const infoText = game === null ? '' : gameInfoLine(gdid, game.gd_end_time, game.gd_termination ?? '', finalCp)
   const currentMoveLabel = getCurrentMoveLabel(currentNode, boardPly)
   const countText = positionIndex === null ? '' : `   Move ${positionIndex} of ${lastIndex < 0 ? 0 : lastIndex}`
   const isBackDisabled = currentNode === null
@@ -568,7 +606,6 @@ export default function GameReviewScreen() {
   const shownPositionUpdate = isAnalyzedPosition ? positionUpdate : null
   const shownSaveMessage = isAnalyzedPosition ? saveAnalysisMessage : ''
   const shownPositionError = isAnalyzedPosition ? positionErrorText : ''
-  const showPanel = showBoard && gameId !== null
   //
   //  The tablet's eval line (R10): always the board position's eval — the row of the move into
   //  it, as the Moves table's Eval (a variation's from the FEN store) — or 'Analysing…' while the
@@ -611,10 +648,11 @@ export default function GameReviewScreen() {
     plyReviews: allPlyReviews,
     poseEvals,
     firstAnalysedPly: firstPositionIndex,
+    moveCounts,
     currentNode,
     onSelectNode: goToNode
   }
-  const analysisProps = showPanel
+  const analysisProps = showBoard
     ? {
         counts,
         depth,
@@ -650,6 +688,7 @@ export default function GameReviewScreen() {
     onStop: stopPositionAnalysis,
     onSelectLine: handleSelectLine
   }
+  const positionGamesProps = { fen: positionFen, player, currentGdid: gdid, onSelectGame: handleSelectGame }
   //
   //  The board column and the tablet's Moves table, placed by the layout below
   //
@@ -710,6 +749,7 @@ export default function GameReviewScreen() {
             moveTableProps={moveTableProps}
             analysisProps={analysisProps}
             positionProps={positionProps}
+            positionGamesProps={positionGamesProps}
           />
         </View>
       )}
@@ -836,35 +876,34 @@ function openingLine(openingName: string, eco: string, time_class: string): stri
 
 //----------------------------------------------------------------------------------------------
 //  playerBarSides — the two player bars' name, rating and score (rs7-chess: 1 / 0 / 1/2)
-//  Params:  game    — the game
-//           isWhite — whether the player had White
+//  Params:  game — the game
 //  Returns: own (the player) and opponent
 //----------------------------------------------------------------------------------------------
-function playerBarSides(game: ChesscomGame, isWhite: boolean): { own: BarSide; opponent: BarSide } {
-  const own = isWhite ? game.white : game.black
-  const opponent = isWhite ? game.black : game.white
-  const isWin = own.result === 'win'
-  const isLoss = opponent.result === 'win'
+function playerBarSides(game: table_GamesDeconRow): { own: BarSide; opponent: BarSide } {
+  const isWhite = game.gd_player_color === 'white'
+  const ownRating = isWhite ? game.gd_white_rating : game.gd_black_rating
+  const isWin = game.gd_player_result === 'win'
+  const isLoss = game.gd_player_result === 'loss'
   const ownScore = isWin ? '1' : isLoss ? '0' : '1/2'
   const opponentScore = isWin ? '0' : isLoss ? '1' : '1/2'
   const sides = {
-    own: { username: own.username, rating: own.rating, score: ownScore },
-    opponent: { username: opponent.username, rating: opponent.rating, score: opponentScore }
+    own: { username: game.gd_player, rating: ownRating, score: ownScore },
+    opponent: { username: game.gd_opponent_username, rating: game.gd_opponent_rating, score: opponentScore }
   }
   return sides
 }
 
 //----------------------------------------------------------------------------------------------
 //  gameInfoLine — rs7-chess's game info line under the board (B6)
-//  Params:  gameId      — the chess.com game number, or null
+//  Params:  gdid        — the game (gd_gdid)
 //           end_time    — the game's end (unix seconds)
 //           termination — rs7-chess's short label ('Resignation'), or ''
-//           finalCp     — the last move's gev_cp, or null when not analysed
+//           finalCp     — the last position's score, or null when not analysed
 //  Returns: 'Game #123 · 21/12/26 · Resignation · Final eval: +2.89'
 //----------------------------------------------------------------------------------------------
-function gameInfoLine(gameId: number | null, end_time: number, termination: string, finalCp: number | null): string {
+function gameInfoLine(gdid: number, end_time: number, termination: string, finalCp: number | null): string {
   const parts = [
-    gameId === null ? '' : `Game #${gameId}`,
+    `Game #${gdid}`,
     formatGameDate(end_time),
     termination,
     `Final eval: ${finalCp === null ? '—' : formatCp(finalCp)}`

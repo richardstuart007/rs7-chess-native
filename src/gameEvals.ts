@@ -1,14 +1,14 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    gameEvals — Game review's stored analysis as rs7-chess's tgev_game_evals rows
-//    (PLAN_analysis-start-move T3): building a row from two positions' engine results, and
-//    loading a game's rows (turning a v1.0.8 per-position file into rows once).
+//    gameEvals — Game review's analysis, rs7-chess's tgev_game_evals: building a row from two
+//    positions' engine results, and loading and saving a game's rows.
 //
 //    Exports:
 //      buildGameEvalRow — one move's row, as rs7-chess analyzeGame builds its PlyEvaluation
-//      loadGameEvals    — a game's rows, converting and re-saving an old file first
+//      loadGameEvals    — a game's rows
+//      upsertGameEval_player — saves one row, when deeper than the one held
+//      saveFinalEval    — the last position's score into gd_final_eval
 //      uciLineToSans    — a UCI line as SAN (also Position Analysis's lines)
-//      applyPositionAnalysis — a Position Analysis result into the move's row
 //      mergeGameEvalRows — the rows to show: each move's row or the FEN store, whichever is deeper
 //
 //  2) NOTES
@@ -24,16 +24,20 @@
 //    2026-12-26 — uciLineToSans exported; applyPositionAnalysis added (PLAN_analysis-board C4)
 //    2026-12-30 — mergeGameEvalRows added; the cp change shared as cpChangeFrom
 //                 (PLAN_move-pieces-analyse-variations B6)
+//    2026-12-31 — the rows are in the database, not a file per game: upsertGameEval_player,
+//                 saveFinalEval; applyPositionAnalysis replaced by chessdb.ts's gameContext
+//                 (PLAN_games-analysis-app Z2)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
+import { table_fetch } from 'rs7-shared-native/table_fetch'
+import { table_query } from 'rs7-shared-native/table_query'
 import { write_logging } from 'rs7-shared-native/write_logging'
 
 import { STOCKFISH_BESTLINE_LENGTH } from '@/constants'
 import { truncateFen } from '@/fen'
 import { bestMoveSan } from '@/moveReview'
-import { readGameEvals, readNativeResults, saveGameEvals } from '@/resultStore'
-import type { GamePly, NativePositionResult, NativeResults, PoseEvals, table_GameEvals } from '@/types'
+import type { GamePly, NativePositionResult, PoseEvals, table_GameEvals } from '@/types'
 
 //----------------------------------------------------------------------------------
 //  buildGameEvalRow — one move's tgev_game_evals row
@@ -85,60 +89,86 @@ export function buildGameEvalRow(
 }
 
 //----------------------------------------------------------------------------------
-//  loadGameEvals — a game's rows; a v1.0.8 per-position file is turned into rows and saved
-//  Params:  id           — the chess.com game number
-//           plies        — the game's moves
-//           positionFens — index 0 = the start position, n = after gev_ply n − 1
-//  Returns: the rows by gev_ply ([] when none are held)
+//  loadGameEvals — a game's tgev_game_evals rows
+//  Params:  gdid — the game (gd_gdid)
+//  Returns: the rows by gev_ply ([] when none are held or the database failed)
 //----------------------------------------------------------------------------------
-export async function loadGameEvals(id: number, plies: GamePly[], positionFens: string[]): Promise<table_GameEvals[]> {
-  const rows = await readGameEvals(id)
-  if (rows !== null) return rows
-  const nativeResults = await readNativeResults('analysis', id)
-  const convertedRows = rowsFromNativeResults(nativeResults, plies, positionFens)
-  await saveGameEvals(id, convertedRows)
-  return convertedRows
+export async function loadGameEvals(gdid: number): Promise<table_GameEvals[]> {
+  const fetched = await table_fetch({
+    caller: 'loadGameEvals',
+    table: 'tgev_game_evals',
+    whereColumnValuePairs: [{ column: 'gev_gdid', value: gdid }],
+    orderBy: 'gev_ply'
+  })
+  const rows: table_GameEvals[] = fetched.data.map(({ gev_best_line, ...row }) => ({
+    ...row,
+    gev_best_line: gev_best_line === null ? null : JSON.parse(gev_best_line)
+  }))
+  return rows
 }
 
 //----------------------------------------------------------------------------------
-//  applyPositionAnalysis — a Position Analysis result saved into the row of the move into the
-//  position (P5a), as rs7-chess's persistAnalysisLines updates that ply's own evaluation: only
-//  when the row is held and the search went deeper than the row's depth; gev_cp becomes the top
-//  line's score, gev_cp_change is worked out again from the previous row's gev_cp, gev_depth
-//  becomes the depth reached
-//  Params:  rows          — the game's rows
-//           positionIndex — the position analysed (n = after gev_ply n − 1; 0 has no row)
-//           topLineCp     — the top engine line's score, from White's side
-//           depth         — the depth reached
-//  Returns: the rows (changed or not) and whether the row was updated
+//  upsertGameEval_player — saves one move's row as soon as it is analysed, so an interrupted run
+//  keeps what it has done. A row already held deeper is kept (rs7-chess)
+//  Params:  gdid — the game (gd_gdid)
+//           row  — the row
 //----------------------------------------------------------------------------------
-export function applyPositionAnalysis(
-  rows: table_GameEvals[],
-  positionIndex: number,
-  topLineCp: number,
-  depth: number
-): { rows: table_GameEvals[]; isUpdated: boolean } {
-  const gev_ply = positionIndex - 1
-  const existing = rows.find(row => row.gev_ply === gev_ply)
-  const isDeeper = existing !== undefined && (existing.gev_depth ?? 0) < depth
-  if (existing === undefined || !isDeeper) {
-    const unchanged = { rows, isUpdated: false }
-    return unchanged
-  }
-  const previousCp = rows.find(row => row.gev_ply === gev_ply - 1)?.gev_cp ?? null
+export async function upsertGameEval_player(gdid: number, row: table_GameEvals): Promise<void> {
+  const gev_best_line = row.gev_best_line ? JSON.stringify(row.gev_best_line) : null
   //
-  //  Kept as it was when the position before has no score (the first row of a run)
+  //  table_upsert has no condition on the update, so the depth rule needs table_query
   //
-  const gev_cp_change = cpChangeFrom(gev_ply, previousCp, topLineCp) ?? existing.gev_cp_change ?? null
-  const updatedRow: table_GameEvals = { ...existing, gev_cp: topLineCp, gev_cp_change, gev_depth: depth }
-  const updatedRows = rows.map(row => (row.gev_ply === gev_ply ? updatedRow : row))
-  const applied = { rows: updatedRows, isUpdated: true }
-  return applied
+  await table_query({
+    caller: 'upsertGameEval_player',
+    table: 'tgev_game_evals',
+    query: `
+      INSERT INTO tgev_game_evals
+        (gev_gdid, gev_ply, gev_san, gev_fen_after, gev_cp, gev_cp_change, gev_best_move, gev_best_move_san, gev_best_line, gev_depth)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (gev_gdid, gev_ply) DO UPDATE
+        SET gev_san = EXCLUDED.gev_san, gev_fen_after = EXCLUDED.gev_fen_after, gev_cp = EXCLUDED.gev_cp,
+            gev_cp_change = EXCLUDED.gev_cp_change, gev_best_move = EXCLUDED.gev_best_move,
+            gev_best_move_san = EXCLUDED.gev_best_move_san, gev_best_line = EXCLUDED.gev_best_line,
+            gev_depth = EXCLUDED.gev_depth
+        WHERE tgev_game_evals.gev_depth < EXCLUDED.gev_depth
+    `,
+    params: [
+      gdid,
+      row.gev_ply,
+      row.gev_san,
+      truncateFen(row.gev_fen_after),
+      row.gev_cp,
+      row.gev_cp_change ?? null,
+      row.gev_best_move,
+      row.gev_best_move_san,
+      gev_best_line,
+      row.gev_depth
+    ],
+    isupdate: true
+  })
+}
+
+//----------------------------------------------------------------------------------
+//  saveFinalEval — the score of a game's last position into gd_final_eval, when it has none yet
+//  (rs7-chess's evaluateGameEndings never replaces one either)
+//  Params:  gdid — the game (gd_gdid)
+//           cp   — the score, from White's side
+//----------------------------------------------------------------------------------
+export async function saveFinalEval(gdid: number, cp: number): Promise<void> {
+  await table_query({
+    caller: 'saveFinalEval',
+    table: 'tgd_gamesdecon',
+    query: 'UPDATE tgd_gamesdecon SET gd_final_eval = $1 WHERE gd_gdid = $2 AND gd_final_eval IS NULL',
+    params: [cp, gdid],
+    isupdate: true
+  })
 }
 
 //----------------------------------------------------------------------------------
 //  mergeGameEvalRows — the rows to show (B6, D4): a move whose position is held deeper in the FEN
-//  store than in its own row takes the store's score and depth. For display only, never saved
+//  store than in its own row takes the store's score and depth. gev_cp_change is worked out from
+//  the scores shown, as rs7-chess, so it is right when another game's analysis changed one of
+//  them. For display only, never saved
 //  Params:  rows      — the game's rows
 //           plies     — the game's moves
 //           poseEvals — the FEN store's scores
@@ -153,16 +183,13 @@ export function mergeGameEvalRows(rows: table_GameEvals[], plies: GamePly[], pos
     const poseEval = poseEvals[truncateFen(gev_fen_after)]
     const isPoseDeeper = poseEval !== undefined && poseEval.pose_depth > (row?.gev_depth ?? 0)
     const emptyRow = { gev_ply, gev_san, gev_fen_after, gev_best_move: null, gev_best_move_san: null }
-    const mergedRow: table_GameEvals | undefined = isPoseDeeper
-      ? {
-          ...(row ?? emptyRow),
-          gev_cp: poseEval.pose_cp,
-          gev_depth: poseEval.pose_depth,
-          gev_cp_change: cpChangeFrom(gev_ply, previousCp, poseEval.pose_cp) ?? row?.gev_cp_change ?? null
-        }
-      : row
-    if (mergedRow !== undefined) mergedRows.push(mergedRow)
-    previousCp = mergedRow?.gev_cp ?? null
+    const gev_cp = isPoseDeeper ? poseEval.pose_cp : (row?.gev_cp ?? null)
+    if (isPoseDeeper || row !== undefined) {
+      const gev_depth = isPoseDeeper ? poseEval.pose_depth : (row?.gev_depth ?? null)
+      const gev_cp_change = cpChangeFrom(gev_ply, previousCp, gev_cp) ?? row?.gev_cp_change ?? null
+      mergedRows.push({ ...(row ?? emptyRow), gev_cp, gev_depth, gev_cp_change })
+    }
+    previousCp = gev_cp
   }
   return mergedRows
 }
@@ -171,33 +198,14 @@ export function mergeGameEvalRows(rows: table_GameEvals[], plies: GamePly[], pos
 //  cpChangeFrom — a move's gev_cp_change, from the mover's own side (rs7-chess)
 //  Params:  gev_ply    — the move (White moves on even plies)
 //           previousCp — the score before it, or null
-//           gev_cp     — the score after it
-//  Returns: the change, or null when the score before isn't known
+//           gev_cp     — the score after it, or null
+//  Returns: the change, or null when either score isn't known
 //----------------------------------------------------------------------------------
-function cpChangeFrom(gev_ply: number, previousCp: number | null, gev_cp: number): number | null {
-  if (previousCp === null) return null
+function cpChangeFrom(gev_ply: number, previousCp: number | null, gev_cp: number | null): number | null {
+  if (previousCp === null || gev_cp === null) return null
   const isWhiteMove = gev_ply % 2 === 0
   const gev_cp_change = isWhiteMove ? gev_cp - previousCp : previousCp - gev_cp
   return gev_cp_change
-}
-
-//----------------------------------------------------------------------------------
-//  rowsFromNativeResults — a v1.0.8 per-position file as rows (no main lines were kept, so
-//  gev_best_line is [] as rs7-chess gives a cached position)
-//  Params:  nativeResults — position index → result
-//           plies         — the game's moves
-//           positionFens  — the game's positions
-//  Returns: one row per move whose position after has a result
-//----------------------------------------------------------------------------------
-function rowsFromNativeResults(nativeResults: NativeResults, plies: GamePly[], positionFens: string[]): table_GameEvals[] {
-  const rows: table_GameEvals[] = []
-  for (const ply of plies) {
-    const after = nativeResults[String(ply.gev_ply + 1)]
-    if (after === undefined) continue
-    const before = nativeResults[String(ply.gev_ply)] ?? null
-    rows.push(buildGameEvalRow(ply, positionFens[ply.gev_ply], before, [], after))
-  }
-  return rows
 }
 
 //----------------------------------------------------------------------------------

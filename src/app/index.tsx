@@ -1,18 +1,20 @@
 //==============================================================================================
 //  1) DESCRIPTION
 //    GamesScreen — the app's home screen: the player shown in a MyBlueBox (tap → Player screen); a
-//    line with the months on the tablet, the Rating Graph button, the history button (only while
-//    older months are missing) and Refresh; then GameList, every game that matches the filters.
+//    line with the date of the web's data or the months on the tablet, the Openings and Rating Graph
+//    buttons, the history button (only while older months are missing), Sync (the Sync screen) and
+//    Refresh; then GameList, every game that matches the filters.
 //    At the bottom the installed app version and links to the engine compare and the engine test.
 //    An update banner is at the top when a newer live release exists.
 //
 //  2) NOTES
-//    No player yet → the Player screen opens in place of this one. The buttons work for the
-//    player filtered on, or for every player when the Player filter is All. Refresh follows K5
+//    No player yet → the Player screen opens in place of this one. Everything here is for the
+//    player in the blue box. Refresh follows K5
 //    (months that can still change, and the newest). The history button downloads every month from
 //    the From date on that is not on the tablet, newest first; if it is interrupted, the months
 //    fetched are kept and it carries on from there. Games whose rules are not 'chess' are not
-//    kept (K6). Tapping a game opens Game review for it.
+//    kept (K6). Tapping a game opens Game review for it. "Preparing positions" shows while new
+//    games' positions are being recorded (playerContext); the app can be used meanwhile.
 //
 //    The update check is made once, when the app opens, in the live Android app only (not the test
 //    build); with no internet there is simply no banner.
@@ -32,6 +34,10 @@
 //                 rows; the history and Rating Graph buttons (PLAN_games-analysis-app T5–T7)
 //    2026-12-31 — buttons work on the first tap while the keyboard is open
 //                 (PLAN_games-analysis-app U4)
+//    2026-12-31 — the Openings button; GameList without its players (PLAN_games-analysis-app V, W)
+//    2026-12-31 — "Preparing positions" line (PLAN_games-analysis-app X3)
+//    2026-12-31 — the time of the last sync (PLAN_games-analysis-app Z4)
+//    2027-01-01 — the Sync button (PLAN_games-analysis-app Z13)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -44,9 +50,10 @@ import MyUpdateBanner from 'rs7-shared-native/MyUpdateBanner'
 
 import AppButton from '@/components/AppButton'
 import GameList from '@/components/GameList'
-import { APP_FONTS, DEFAULT_DATE_FROM_Player, GITHUB_LATEST_RELEASE_URL, SET_BUTTON_COLOR, TEST_BUILD } from '@/constants'
+import { APP_FONTS, DEFAULT_DATE_FROM_Player, GITHUB_LATEST_RELEASE_URL, PREPARING_POSITIONS_TEXT, SET_BUTTON_COLOR, TEST_BUILD } from '@/constants'
 import { useGlobalFilter } from '@/globalFilterContext'
 import { missingMonths, usePlayers } from '@/playerContext'
+import { syncedText } from '@/syncedText'
 import type { table_GamesDeconRow } from '@/types'
 
 export default function GamesScreen() {
@@ -57,7 +64,7 @@ export default function GamesScreen() {
   const [message, setMessage] = useState('')
   const [latestVersion, setLatestVersion] = useState<string | null>(null)
 
-  const { players, activeUsername, isLoaded, refreshPlayer, downloadHistory } = usePlayers()
+  const { players, activeUsername, isLoaded, refreshPlayer, downloadHistory, isPreparingPositions, syncedAt, isSyncing } = usePlayers()
   const [playerFilter] = useGlobalFilter('player')
   const [rawDateFromFilter] = useGlobalFilter('dateFrom')
   const dateFromFilter = rawDateFromFilter || DEFAULT_DATE_FROM_Player
@@ -151,10 +158,15 @@ export default function GamesScreen() {
   //  openGame — opens Game review for a game
   //  Params:  row — the game
   //----------------------------------------------------------------------------------------------
-  function openGame(row: table_GamesDeconRow): void {
-    const { gd_player, gd_end_time, gd_game_url } = row
-    if (gd_game_url === null) return
-    router.push({ pathname: '/game', params: { username: gd_player, end_time: String(gd_end_time), url: gd_game_url } })
+  function openGame({ gd_gdid }: table_GamesDeconRow): void {
+    router.push({ pathname: '/game', params: { gdid: String(gd_gdid) } })
+  }
+
+  //----------------------------------------------------------------------------------------------
+  //  openOpenings — opens the Openings screen
+  //----------------------------------------------------------------------------------------------
+  function openOpenings(): void {
+    router.push('/openings')
   }
 
   //----------------------------------------------------------------------------------------------
@@ -162,6 +174,13 @@ export default function GamesScreen() {
   //----------------------------------------------------------------------------------------------
   function openGraph(): void {
     router.push('/graph')
+  }
+
+  //----------------------------------------------------------------------------------------------
+  //  openSync — opens the Sync screen
+  //----------------------------------------------------------------------------------------------
+  function openSync(): void {
+    router.push('/sync')
   }
 
   //----------------------------------------------------------------------------------------------
@@ -187,9 +206,9 @@ export default function GamesScreen() {
 
   const playerTitle = playerFilter || 'All'
   const heldCount = players.filter(player => shownUsernames.includes(player.username)).reduce((sum, player) => sum + player.months.length, 0)
-  const statusText = `${monthsText(heldCount)} downloaded`
+  const statusText = syncedAt === null ? `${monthsText(heldCount)} downloaded` : syncedText(syncedAt)
   const isDownloadingHistory = historyText !== null
-  const isBusy = isRefreshing || isDownloadingHistory
+  const isBusy = isRefreshing || isDownloadingHistory || isSyncing
   const refreshLabel = isRefreshing ? 'Downloading…' : 'Refresh'
   const historyLabel = historyText ?? `Download ${olderMonthsText(missingCount)}`
   const showHistory = missingCount > 0 || isDownloadingHistory
@@ -209,13 +228,16 @@ export default function GamesScreen() {
 
       <View style={styles.statusRow}>
         <Text style={styles.status}>{statusText}</Text>
+        <AppButton label='Openings' onPress={openOpenings} />
         <AppButton label='Rating Graph' onPress={openGraph} />
         {showHistory && <AppButton label={historyLabel} onPress={handleHistory} disabled={isBusy} />}
+        <AppButton label='Sync' onPress={openSync} disabled={isBusy} />
         <AppButton label={refreshLabel} onPress={handleRefresh} disabled={isBusy} />
       </View>
+      {isPreparingPositions && <Text style={styles.note}>{PREPARING_POSITIONS_TEXT}</Text>}
       {showMessage && <Text style={styles.message}>{message}</Text>}
 
-      {showGames && <GameList players={usernames} onSelectGame={openGame} refreshNonce={refreshNonce} />}
+      {showGames && <GameList onSelectGame={openGame} refreshNonce={refreshNonce} />}
 
       <View style={styles.footer}>
         <Text style={styles.note}>{versionText}</Text>

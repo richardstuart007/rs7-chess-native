@@ -11,6 +11,7 @@
 //      poseEvals        — the FEN store's scores, for the variations' moves
 //      firstAnalysedPly — moves before this ply are shown without analysis (the run starts at
 //                         ANALYSIS_FROM_MOVE)
+//      moveCounts       — node id → how often the player's games went on with that move from there
 //      currentNode      — the move on the board, null for the start position
 //      onSelectNode     — called with the move tapped
 //
@@ -21,6 +22,9 @@
 //    MOVE_ACTIVE_COLOR background. A move with a score but no badge (scored in the FEN store, the
 //    position before it not) shows its Eval only.
 //
+//    A move played more than once from its position has the number of times after it, in grey:
+//    'Nf3 (12)', in variations too, as rs7-chess.
+//
 //    A variation shows its first line only: a variation tried inside a variation is not listed,
 //    as rs7-chess. Unlike rs7-chess, a variation from the game's last position is listed (under
 //    the last row).
@@ -30,6 +34,7 @@
 //    2026-12-26 — row height from MOVE_TABLE_ROW_HEIGHT (PLAN_phone-test-1-0-10)
 //    2026-12-30 — variations; tree, poseEvals, currentNode and onSelectNode replace currentPly
 //                 and onSelectPly (PLAN_move-pieces-analyse-variations A5, B6)
+//    2026-12-31 — moveCounts (PLAN_games-analysis-app X6)
 //==============================================================================================
 
 import { useEffect, useRef } from 'react'
@@ -62,6 +67,7 @@ type MoveCell = {
   node: MoveNode
   moveText: string
   annotation: string
+  countText: string
   textColor: string
   isActive: boolean
   evalText: string
@@ -92,12 +98,13 @@ type Props = {
   plyReviews: PlyReview[]
   poseEvals: PoseEvals
   firstAnalysedPly: number
+  moveCounts: Record<string, number>
   currentNode: MoveNode | null
   onSelectNode: (node: MoveNode) => void
 }
 
 export default function MoveTable(props: Props) {
-  const { tree, plyReviews, poseEvals, firstAnalysedPly, currentNode, onSelectNode } = props
+  const { tree, plyReviews, poseEvals, firstAnalysedPly, moveCounts, currentNode, onSelectNode } = props
   const scrollRef = useRef<ScrollViewInstance>(null)
   const rowYsRef = useRef<Record<number, number>>({})
 
@@ -126,7 +133,7 @@ export default function MoveTable(props: Props) {
   }
 
   const currentId = currentNode?.id ?? null
-  const moveRows = buildMoveRows({ tree, plyReviews, poseEvals, firstAnalysedPly, currentId })
+  const moveRows = buildMoveRows({ tree, plyReviews, poseEvals, firstAnalysedPly, moveCounts, currentId })
 
   return (
     <ScrollView ref={scrollRef} style={styles.box}>
@@ -158,7 +165,7 @@ export default function MoveTable(props: Props) {
 //----------------------------------------------------------------------------------------------
 //  buildMoveRows — the table's rows, one per move number (White's move, then Black's), each with
 //  the variations tried from its positions
-//  Params:  tree, plyReviews, poseEvals, firstAnalysedPly — as MoveTable
+//  Params:  tree, plyReviews, poseEvals, firstAnalysedPly, moveCounts — as MoveTable
 //           currentId — the id of the move on the board, or null
 //  Returns: the rows, ready to show
 //----------------------------------------------------------------------------------------------
@@ -167,12 +174,14 @@ function buildMoveRows({
   plyReviews,
   poseEvals,
   firstAnalysedPly,
+  moveCounts,
   currentId
 }: {
   tree: AnalysisTree
   plyReviews: PlyReview[]
   poseEvals: PoseEvals
   firstAnalysedPly: number
+  moveCounts: Record<string, number>
   currentId: string | null
 }): MoveRow[] {
   const { root, mainLine } = tree
@@ -182,19 +191,19 @@ function buildMoveRows({
     const moveNumber = index / 2 + 1
     const whiteNode = mainLine[index]
     const blackNode = mainLine[index + 1]
-    const black = blackNode === undefined ? null : moveCell(blackNode, plyReviews[index + 1], firstAnalysedPly, currentId)
+    const black = blackNode === undefined ? null : moveCell(blackNode, plyReviews[index + 1], firstAnalysedPly, moveCounts, currentId)
     //
     //  The other moves tried in place of White's move, then in place of Black's; on the last row
     //  also those tried after the game's last move
     //
-    const whiteBranches = branchesFrom(mainLine[index - 1] ?? root, index, poseEvals, currentId)
-    const blackBranches = branchesFrom(whiteNode, index + 1, poseEvals, currentId)
+    const whiteBranches = branchesFrom(mainLine[index - 1] ?? root, index, poseEvals, moveCounts, currentId)
+    const blackBranches = branchesFrom(whiteNode, index + 1, poseEvals, moveCounts, currentId)
     const isLastRow = index + 1 >= lastIndex
-    const endBranches = isLastRow && blackNode !== undefined ? branchesFrom(blackNode, index + 2, poseEvals, currentId) : []
+    const endBranches = isLastRow && blackNode !== undefined ? branchesFrom(blackNode, index + 2, poseEvals, moveCounts, currentId) : []
     moveRows.push({
       moveNumber,
       numberText: `${moveNumber}.`,
-      white: moveCell(whiteNode, plyReviews[index], firstAnalysedPly, currentId),
+      white: moveCell(whiteNode, plyReviews[index], firstAnalysedPly, moveCounts, currentId),
       black,
       variations: [...whiteBranches, ...blackBranches, ...endBranches]
     })
@@ -207,12 +216,19 @@ function buildMoveRows({
 //  Params:  parent    — the main-line move into that position (or the root)
 //           startPly  — the 0-indexed ply of the variations' first move
 //           poseEvals — the FEN store's scores
+//           moveCounts — as MoveTable
 //           currentId — the id of the move on the board, or null
 //  Returns: one line per variation
 //----------------------------------------------------------------------------------------------
-function branchesFrom(parent: MoveNode, startPly: number, poseEvals: PoseEvals, currentId: string | null): VariationLine[] {
+function branchesFrom(
+  parent: MoveNode,
+  startPly: number,
+  poseEvals: PoseEvals,
+  moveCounts: Record<string, number>,
+  currentId: string | null
+): VariationLine[] {
   const branches = parent.children.filter(child => !child.isMainLine)
-  const variations = branches.map(branch => variationLine(branch, startPly, poseEvals, currentId))
+  const variations = branches.map(branch => variationLine(branch, startPly, poseEvals, moveCounts, currentId))
   return variations
 }
 
@@ -221,10 +237,17 @@ function branchesFrom(parent: MoveNode, startPly: number, poseEvals: PoseEvals, 
 //  Params:  startNode — its first move
 //           startPly  — that move's 0-indexed ply
 //           poseEvals — the FEN store's scores
+//           moveCounts — as MoveTable
 //           currentId — the id of the move on the board, or null
 //  Returns: the line: White's moves numbered '12.', a first move by Black '12...'
 //----------------------------------------------------------------------------------------------
-function variationLine(startNode: MoveNode, startPly: number, poseEvals: PoseEvals, currentId: string | null): VariationLine {
+function variationLine(
+  startNode: MoveNode,
+  startPly: number,
+  poseEvals: PoseEvals,
+  moveCounts: Record<string, number>,
+  currentId: string | null
+): VariationLine {
   const moves: VariationMove[] = []
   let node: MoveNode | undefined = startNode
   let ply = startPly
@@ -237,6 +260,7 @@ function variationLine(startNode: MoveNode, startPly: number, poseEvals: PoseEva
       node,
       moveText: node.san,
       annotation: '',
+      countText: moveCountText(moveCounts[node.id]),
       textColor: VARIATION_COLORS.text,
       isActive: node.id === currentId,
       ...evalTexts(poseEval?.pose_cp ?? null, poseEval?.pose_depth ?? null)
@@ -254,10 +278,17 @@ function variationLine(startNode: MoveNode, startPly: number, poseEvals: PoseEva
 //  Params:  node             — the move
 //           plyReview        — its analysis
 //           firstAnalysedPly — a move before this is shown without analysis
+//           moveCounts       — as MoveTable
 //           currentId        — the id of the move on the board, or null
 //  Returns: the cell
 //----------------------------------------------------------------------------------------------
-function moveCell(node: MoveNode, plyReview: PlyReview, firstAnalysedPly: number, currentId: string | null): MoveCell {
+function moveCell(
+  node: MoveNode,
+  plyReview: PlyReview,
+  firstAnalysedPly: number,
+  moveCounts: Record<string, number>,
+  currentId: string | null
+): MoveCell {
   const isAnalysed = plyReview.ply.gev_ply >= firstAnalysedPly && plyReview.gev_cp !== null
   const classification = isAnalysed ? plyReview.classification : null
   const textColor = classification === null ? MOVE_UNANALYSED_COLOR : (CLASSIFICATION_TEXT_COLORS[classification] ?? MOVE_UNANALYSED_COLOR)
@@ -266,6 +297,7 @@ function moveCell(node: MoveNode, plyReview: PlyReview, firstAnalysedPly: number
     node,
     moveText: node.san,
     annotation: annotationSymbol(classification),
+    countText: moveCountText(moveCounts[node.id]),
     textColor,
     isActive: node.id === currentId,
     ...evalTexts(gev_cp, plyReview.gev_depth)
@@ -285,6 +317,16 @@ function evalTexts(cp: number | null, depth: number | null): { evalText: string;
   const evalColor = cp !== null && cp < 0 ? EVAL_NEGATIVE_COLOR : EVAL_POSITIVE_COLOR
   const texts = { evalText, depthText, evalColor }
   return texts
+}
+
+//----------------------------------------------------------------------------------------------
+//  moveCountText — how often a move was played, as shown after it
+//  Params:  count — the number of times, undefined when none
+//  Returns: ' (12)', or '' for a move played once or never
+//----------------------------------------------------------------------------------------------
+function moveCountText(count: number | undefined): string {
+  const text = count !== undefined && count > 1 ? ` (${count})` : ''
+  return text
 }
 
 //----------------------------------------------------------------------------------------------
@@ -314,6 +356,7 @@ function MoveCellView({ cell, onSelectNode }: { cell: MoveCell | null; onSelectN
       <Text style={moveTextStyle}>
         {cell.moveText}
         <Text style={styles.annotation}>{cell.annotation}</Text>
+        <Text style={styles.count}>{cell.countText}</Text>
       </Text>
     </Pressable>
   )
@@ -358,7 +401,10 @@ function VariationView({ variation, onSelectNode }: { variation: VariationLine; 
         <View key={move.cell.node.id} style={styles.variationItem}>
           {move.showNumber && <Text style={styles.variationNumber}>{move.numberText}</Text>}
           <Pressable onPress={() => onSelectNode(move.cell.node)} style={move.cellStyle} accessibilityRole='button'>
-            <Text style={move.moveTextStyle}>{move.cell.moveText}</Text>
+            <Text style={move.moveTextStyle}>
+              {move.cell.moveText}
+              <Text style={styles.count}>{move.cell.countText}</Text>
+            </Text>
           </Pressable>
           {move.showEval && (
             <Text style={move.evalStyle}>
@@ -385,6 +431,7 @@ const styles = StyleSheet.create({
   activeCell: { backgroundColor: MOVE_ACTIVE_COLOR },
   move: { fontFamily: APP_FONTS.bold, fontSize: 15 },
   annotation: { color: MOVE_ANNOTATION_COLOR, fontSize: 12 },
+  count: { fontFamily: APP_FONTS.regular, fontSize: 12, color: EVAL_DEPTH_COLOR },
   eval: { fontFamily: APP_FONTS.regular, fontSize: 13 },
   depth: { color: EVAL_DEPTH_COLOR },
   variation: {

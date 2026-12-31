@@ -1,7 +1,7 @@
 //==============================================================================================
 //  1) DESCRIPTION
 //    GameTabs — Game review's tabs: the Moves / Analysis / Position row and the open tab's
-//    content (MoveTable, GameAnalysisPanel, PositionAnalysisPanel). Used by all three layouts
+//    content (MoveTable, GameAnalysisPanel, PositionAnalysisPanel with PositionGames under it). Used by all three layouts
 //    (phone, tablet upright, tablet sideways).
 //
 //    Parameters:
@@ -15,6 +15,7 @@
 //      moveTableProps — MoveTable's props
 //      analysisProps  — GameAnalysisPanel's props
 //      positionProps  — PositionAnalysisPanel's props
+//      positionGamesProps — PositionGames' props
 //
 //  2) NOTES
 //    The tab area takes all the space left; MoveTable scrolls itself, the two panels scroll in a
@@ -27,6 +28,7 @@
 //                 (PLAN_phone-test-1-0-12)
 //    2026-12-29 — tabs prop and TABLET_GAME_TABS (Analysis / Position) for the tablet, whose
 //                 Moves table is always shown (PLAN_phone-test-1-0-12 R9)
+//    2026-12-31 — PositionGames in the Position tab (PLAN_games-analysis-app X5)
 //==============================================================================================
 
 import type { ComponentProps } from 'react'
@@ -36,6 +38,7 @@ import ChoiceButtons, { type Choice } from '@/components/ChoiceButtons'
 import GameAnalysisPanel from '@/components/GameAnalysisPanel'
 import MoveTable from '@/components/MoveTable'
 import PositionAnalysisPanel from '@/components/PositionAnalysisPanel'
+import PositionGames from '@/components/PositionGames'
 import { APP_FONTS } from '@/constants'
 
 export type GameTab = 'moves' | 'analysis' | 'position'
@@ -66,10 +69,12 @@ type Props = {
   moveTableProps: ComponentProps<typeof MoveTable>
   analysisProps: ComponentProps<typeof GameAnalysisPanel> | null
   positionProps: ComponentProps<typeof PositionAnalysisPanel>
+  positionGamesProps: ComponentProps<typeof PositionGames>
 }
 
 export default function GameTabs(props: Props) {
-  const { tabs, gameTab, onTabChange, showGameLines, openingText, infoText, moveTableProps, analysisProps, positionProps } = props
+  const { tabs, gameTab, onTabChange, showGameLines, openingText, infoText, moveTableProps, analysisProps, positionProps, positionGamesProps } =
+    props
 
   const showMovesTab = gameTab === 'moves'
   const showAnalysisTab = gameTab === 'analysis' && analysisProps !== null
@@ -94,6 +99,7 @@ export default function GameTabs(props: Props) {
       {showPositionTab && (
         <ScrollView style={styles.tabBox}>
           <PositionAnalysisPanel {...positionProps} />
+          <PositionGames {...positionGamesProps} />
         </ScrollView>
       )}
     </View>

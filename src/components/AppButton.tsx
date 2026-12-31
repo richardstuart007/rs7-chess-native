@@ -1,7 +1,6 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    AppButton — the app's button: rs7-shared-native's MyButton at this app's size for the
-//    device, filled blue (SET_BUTTON_COLOR), white bold label, solid grey when disabled. Used by
+//    AppButton — the app's button: rs7-shared-native's MyButton at this app's size, filled blue (SET_BUTTON_COLOR), white bold label, solid grey when disabled. Used by
 //    the Player, Games, Compare and Game review screens, so its look is set once.
 //
 //    Parameters:
@@ -11,8 +10,8 @@
 //      color    — optional; the button colour (default SET_BUTTON_COLOR), e.g. the red Stop
 //
 //  2) NOTES
-//    A thin wrapper (user, 2026-12-30): MyButton never looks at the screen size, so the phone /
-//    tablet choice (APP_BUTTON_SIZES by useIsTablet) is made here once instead of at every call.
+//    A thin wrapper (user, 2026-12-30), so the size and colours are set here once instead of at
+//    every call.
 //    The look was bridgequiz's "Show available sets" button and its grey disabled button.
 //
 //  3) CHANGE HISTORY
@@ -21,12 +20,13 @@
 //    2026-12-28 — size by device: phone 6 / 10 / 14, tablet 12 / 14 / 16 (PLAN_phone-test-1-0-11)
 //    2026-12-30 — draws rs7-shared-native's MyButton (corners 6, was 8); props unchanged
 //                 (PLAN_shared-1-0-5-my-components)
+//    2026-12-31 — one size on phone and tablet, as high as the player box's Change button
+//                 (PLAN_games-analysis-app Y1)
 //==============================================================================================
 
 import { MyButton } from 'rs7-shared-native/MyButton'
 
-import { APP_BUTTON_DISABLED_COLOR, APP_BUTTON_SIZES, SET_BUTTON_COLOR } from '@/constants'
-import { useIsTablet } from '@/deviceLayout'
+import { APP_BUTTON_DISABLED_COLOR, APP_BUTTON_SIZE, SET_BUTTON_COLOR } from '@/constants'
 
 type Props = {
   label: string
@@ -38,12 +38,8 @@ type Props = {
 export default function AppButton(props: Props) {
   const { label, onPress, disabled = false, color = SET_BUTTON_COLOR } = props
 
-  const isTablet = useIsTablet()
-
-  const size = isTablet ? APP_BUTTON_SIZES.tablet : APP_BUTTON_SIZES.phone
-
   return (
-    <MyButton onPress={onPress} disabled={disabled} backgroundColor={color} disabledBackgroundColor={APP_BUTTON_DISABLED_COLOR} size={size}>
+    <MyButton onPress={onPress} disabled={disabled} backgroundColor={color} disabledBackgroundColor={APP_BUTTON_DISABLED_COLOR} size={APP_BUTTON_SIZE}>
       {label}
     </MyButton>
   )

@@ -11,6 +11,7 @@
 //      addPvBranch           — a whole engine line under a node
 //      getPath               — the moves from the start to a node
 //      findMainLineAncestor  — the main-line move a variation starts from
+//      collectNodesFromMove  — every node, variations included, from a move number on
 //      isOnMainLine          — whether a node is a move of the game
 //      getMainLineIndex      — a main-line node's index (its gev_ply), −1 for a variation
 //      getMoveNumberAndColor — a ply's move number and side
@@ -22,11 +23,11 @@
 //    its state to a copy ({ ...tree }) so the screen redraws.
 //
 //    Differences from rs7-chess: a node holds no evaluation (the app reads them from the game's
-//    tgev rows and the FEN store when it draws). Not copied: collectNodesFromMove (masters only)
-//    and replayToNode (each node has its full FEN, so nothing needs replaying).
+//    tgev rows and the FEN store when it draws). Not copied: replayToNode (each node has its full FEN, so nothing needs replaying).
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new: copied from rs7-chess (PLAN_move-pieces-analyse-variations A1)
+//    2026-12-31 — collectNodesFromMove, from rs7-chess (PLAN_games-analysis-app X6)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
@@ -199,6 +200,27 @@ export function isOnMainLine(node: MoveNode | null): boolean {
 export function getMainLineIndex(node: MoveNode, tree: AnalysisTree): number {
   const index = tree.mainLine.indexOf(node)
   return index
+}
+
+//----------------------------------------------------------------------------------
+//  collectNodesFromMove — walks the whole tree (main line and every variation)
+//  Params:  root    — the tree's root node
+//           minMove — the lowest full-move number to include
+//  Returns: every node from that move number on
+//----------------------------------------------------------------------------------
+export function collectNodesFromMove(root: MoveNode, minMove: number): MoveNode[] {
+  const result: MoveNode[] = []
+  //----------------------------------------------------------------------------------------------
+  //  walk — visits a node and its children, adding those from minMove on to result
+  //  Params:  node — the node
+  //           ply  — its 1-indexed ply (0 for the root)
+  //----------------------------------------------------------------------------------------------
+  function walk(node: MoveNode, ply: number): void {
+    if (ply > 0 && getMoveNumberAndColor(ply).moveNumber >= minMove) result.push(node)
+    for (const child of node.children) walk(child, ply + 1)
+  }
+  walk(root, 0)
+  return result
 }
 
 //----------------------------------------------------------------------------------
