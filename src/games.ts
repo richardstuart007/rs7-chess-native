@@ -11,17 +11,20 @@
 //  2) NOTES
 //    Opponent, opening and ECO match any part of the text, ignoring upper / lower case. Ratings
 //    are ignored while min > max. Nothing here throws: a database failure is logged by the shared
-//    functions and comes back as no games.
+//    functions and comes back as no games. Every termination chosen means no termination filter.
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new (PLAN_games-analysis-app T3)
+//    2026-12-31 — every termination chosen no longer leaves out games with another termination
+//                 (PLAN_games-analysis-app U2)
 //==============================================================================================
 
 import { fetchFiltered } from 'rs7-shared-native/fetchFiltered'
 import { fetchTotalRows } from 'rs7-shared-native/fetchTotalRows'
+import { isSelectionFiltering } from 'rs7-shared-native/isSelectionFiltering'
 import type { Filter } from 'rs7-shared-native/structures'
 
-import { GAME_LIST_ROWS_DEFAULT_Player } from '@/constants'
+import { GAME_LIST_ROWS_DEFAULT_Player, OPTIONS_TERMINATION } from '@/constants'
 import type { table_GamesDeconRow } from '@/types'
 
 const DECON_TABLE = 'tgd_gamesdecon'
@@ -109,7 +112,7 @@ function buildFilters(players: string[], filters: GameFilters): Filter[] {
     if (opponentRatingMax) result.push({ column: 'gd_opponent_rating', operator: '<=', value: opponentRatingMax })
   }
   if (filters.result) result.push({ column: 'gd_player_result', operator: '=', value: filters.result })
-  if (filters.termination && filters.termination.length > 0) {
+  if (filters.termination && isSelectionFiltering(filters.termination, OPTIONS_TERMINATION.length)) {
     result.push({ column: 'gd_termination', operator: 'IN', value: filters.termination })
   }
   if (filters.color) result.push({ column: 'gd_player_color', operator: '=', value: filters.color })

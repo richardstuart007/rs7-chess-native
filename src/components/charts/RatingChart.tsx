@@ -20,6 +20,7 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new, from rs7-chess (PLAN_games-analysis-app T7)
+//    2026-12-31 — the Granularity dropdown has a set width (PLAN_games-analysis-app U3)
 //==============================================================================================
 
 import { useEffect, useMemo, useState } from 'react'
@@ -27,7 +28,7 @@ import { StyleSheet, Text, View } from 'react-native'
 
 import LineChart, { type ChartPoint } from '@/components/charts/LineChart'
 import FilterSelect from '@/components/filters/FilterSelect'
-import { APP_FONTS, DEFAULT_GRAPH_GRANULARITY, PLAYER_COLORS } from '@/constants'
+import { APP_FONTS, DEFAULT_GRAPH_GRANULARITY, GRAPH_FILTER_WIDTH, PLAYER_COLORS } from '@/constants'
 import { fetchFilteredGames, type GameFilters } from '@/games'
 import type { table_GamesDeconRow } from '@/types'
 
@@ -336,6 +337,6 @@ function labelFormatter(ts: number, chartSpanDays: number): string {
 const styles = StyleSheet.create({
   box: { backgroundColor: '#ffffff', borderRadius: 8, padding: 12, gap: 8 },
   title: { fontFamily: APP_FONTS.bold, fontSize: 16, color: '#000000' },
-  granularity: { alignSelf: 'flex-start' },
+  granularity: { width: GRAPH_FILTER_WIDTH },
   note: { fontFamily: APP_FONTS.regular, fontSize: 12, color: '#6b7280' }
 })

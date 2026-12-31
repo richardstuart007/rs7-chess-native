@@ -10,6 +10,8 @@
 //
 //  3) CHANGE HISTORY
 //    2026-12-30 — new, from rs7-chess (PLAN_games-analysis-app T7)
+//    2026-12-31 — the dropdowns have a set width; buttons work on the first tap while the keyboard
+//                 is open (PLAN_games-analysis-app U3, U4)
 //==============================================================================================
 
 import { useEffect, useMemo, useState } from 'react'
@@ -27,7 +29,9 @@ import {
   DEFAULT_DATE_FROM_Player,
   DEFAULT_GRAPH_LIMIT,
   GLOBAL_FILTER_BORDER_COLOR,
-  GRAPH_LIMIT_OPTIONS
+  GRAPH_FILTER_WIDTH,
+  GRAPH_LIMIT_OPTIONS,
+  GRAPH_PLAYER_FILTER_WIDTH
 } from '@/constants'
 import type { GameFilters } from '@/games'
 import { useGlobalFilter } from '@/globalFilterContext'
@@ -76,17 +80,30 @@ export default function GraphScreen() {
   //
   const showChart = timeClassFilter !== ''
 
+  //
+  //  FilterPlayerSelect draws nothing for one player, so its box is left out too
+  //
+  const showPlayerFilter = usernames.length > 1
+
   return (
-    <MyScreenScroll>
+    <MyScreenScroll keyboardShouldPersistTaps='handled'>
       <View style={styles.bar}>
         <Text style={styles.title}>Rating Graph</Text>
         <View style={styles.filters}>
-          <FilterPlayerSelect players={usernames} />
+          {showPlayerFilter && (
+            <View style={styles.playerSelect}>
+              <FilterPlayerSelect players={usernames} />
+            </View>
+          )}
           <View style={styles.date}>
             <FilterDateInput label='From' value={draftDateFrom} onChange={setDraftDateFrom} borderColor={GLOBAL_FILTER_BORDER_COLOR} />
           </View>
-          <FilterGraphTimeClassSelect players={usernames} />
-          <FilterSelect label='Records' options={GRAPH_LIMIT_OPTIONS} value={limitValue} onChange={value => setLimit(Number(value))} />
+          <View style={styles.select}>
+            <FilterGraphTimeClassSelect players={usernames} />
+          </View>
+          <View style={styles.select}>
+            <FilterSelect label='Records' options={GRAPH_LIMIT_OPTIONS} value={limitValue} onChange={value => setLimit(Number(value))} />
+          </View>
           <FilterActionButton onPress={handleRefresh} variant={refreshVariant} disabled={isRefreshDisabled}>
             {refreshLabel}
           </FilterActionButton>
@@ -109,5 +126,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { fontFamily: APP_FONTS.bold, fontSize: 24, color: '#000000' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
-  date: { width: 110 }
+  date: { width: 110 },
+  select: { width: GRAPH_FILTER_WIDTH },
+  playerSelect: { width: GRAPH_PLAYER_FILTER_WIDTH }
 })

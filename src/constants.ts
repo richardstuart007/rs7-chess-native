@@ -124,6 +124,8 @@
 //                             opponent's rating red-500 when a weaker player won, blue-500 when a
 //                             stronger one lost
 //    PLAYER_COLORS / GRAPH_HEIGHT / GRAPH_GRID_COLOR — the Rating Graph's lines, height and grid
+//    GRAPH_FILTER_WIDTH / GRAPH_PLAYER_FILTER_WIDTH — the Rating Graph's dropdowns (dp), and its
+//                             wider Player dropdown
 //    FILTER_BUTTON_SIZE / FILTER_PENDING_COLOR — the filter buttons; red-500 while a changed
 //                             filter waits for Refresh
 //
@@ -167,6 +169,9 @@
 //                 (PLAN_games-analysis-app S30, G10)
 //    2026-12-30 — SCHEMA_STEPS 3 (tgd_gamesdecon), and the games list, filter and Rating Graph
 //                 values added (PLAN_games-analysis-app T)
+//    2026-12-31 — GRAPH_FILTER_WIDTH (130) and GRAPH_PLAYER_FILTER_WIDTH (150) added; the games
+//                 table's Color, Time and Result columns 96, were 76 / 76 / 68, for the shared
+//                 MySelect (PLAN_games-analysis-app U3)
 //==============================================================================================
 
 import type { SchemaStep } from 'rs7-shared-native/structures'
@@ -366,12 +371,12 @@ export const GAME_LIST_COLUMN_WIDTHS = {
   player: 100,
   date: 112,
   gdid: 116,
-  color: 76,
-  timeClass: 76,
+  color: 96,
+  timeClass: 96,
   opponent: 150,
   opponentRating: 124,
   myRating: 72,
-  result: 68,
+  result: 96,
   termination: 116,
   opening: 280,
   eco: 60,
@@ -382,6 +387,8 @@ export const OPP_RATING_COLORS = { lostToWeaker: '#ef4444', beatStronger: '#3b82
 export const PLAYER_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea']
 export const GRAPH_HEIGHT = 300
 export const GRAPH_GRID_COLOR = '#f0f0f0'
+export const GRAPH_FILTER_WIDTH = 130
+export const GRAPH_PLAYER_FILTER_WIDTH = 150
 export const FILTER_BUTTON_SIZE = { paddingVertical: 6, paddingHorizontal: 10, fontSize: 13, minHeight: 36 } as const
 export const FILTER_PENDING_COLOR = '#ef4444'
 

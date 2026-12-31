@@ -15,6 +15,8 @@
 //    2026-12-24 — new: chess.com download (PLAN_chesscom-download)
 //    2026-12-30 — the username box is rs7-shared-native's MyInput (fixed height 36)
 //                 (PLAN_shared-1-0-5-my-components)
+//    2026-12-31 — Download works on the first tap while the keyboard is open
+//                 (PLAN_games-analysis-app U4)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -74,7 +76,7 @@ export default function PlayersScreen() {
   const isDownloadDisabled = isDownloading || typedName.trim() === ''
 
   return (
-    <MyScreenScroll>
+    <MyScreenScroll keyboardShouldPersistTaps='handled'>
       <Text style={styles.heading}>Players on this phone</Text>
       {showNoPlayers && <Text style={styles.note}>No players yet. Add one below.</Text>}
       {heldRows.map(heldRow => (

@@ -30,6 +30,8 @@
 //    2026-12-30 — update banner, as rs7-bridgequiz-native (PLAN_games-analysis-app S30)
 //    2026-12-30 — GameList (all games, in pages, with filters) in place of the month bar and
 //                 rows; the history and Rating Graph buttons (PLAN_games-analysis-app T5–T7)
+//    2026-12-31 — buttons work on the first tap while the keyboard is open
+//                 (PLAN_games-analysis-app U4)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -199,7 +201,7 @@ export default function GamesScreen() {
   const showUpdateBanner = latestVersion !== null && isNewerVersion(latestVersion, installedVersion)
 
   return (
-    <MyScreenScroll>
+    <MyScreenScroll keyboardShouldPersistTaps='handled'>
       {showUpdateBanner && <MyUpdateBanner latestVersion={bannerVersion} onPress={openUpdate} />}
       <Pressable onPress={openPlayers} accessibilityRole='button'>
         <MyBlueBox label='Player:' title={playerTitle} buttonLabel='Change' />

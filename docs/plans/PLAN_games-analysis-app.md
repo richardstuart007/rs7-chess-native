@@ -240,6 +240,19 @@ Superseded by D (2026-12-23): G1, G2 (count and choice were "decided by rs7-ches
 G3 (`tgev_game_evals` is not available from chess.com: the phone does all evaluations), G9 (no
 export file: see D3), S7/S8 (chess.com download now happens on the phone, online, on tap).
 
+### U. Use the new shared components (rs7-shared-native 1.0.7; #plan 2026-12-31)
+Installed by the #reinstall of 2026-12-31 (was 1.0.5); the app type-checks on it unchanged.
+- [x] U1. `FilterSelect` draws the shared `MySelect`, in place of MyTab + MyPopup.
+- [x] U2. `FilterMultiCheckbox` draws the shared `MySelectMulti`; `games.ts` decides with
+      `isSelectionFiltering`, so every termination chosen means no filter.
+- [x] U3. Widths, as MySelect fills the width it is given: Rating Graph dropdowns 130,
+      its player dropdown 150 (new named constants in `src/constants.ts`; none covers this);
+      games table columns Color 76 → 96, Time 76 → 96, Result 68 → 96 (`GAME_LIST_COLUMN_WIDTHS`).
+- [x] U4. `keyboardShouldPersistTaps='handled'` on the screens with inputs (Games, Rating Graph,
+      Players), so a button works on the first tap while the keyboard is open. The games table's
+      own sideways scroll already has it.
+- [x] U5. `npx tsc --noEmit`.
+
 ### B. rs7-chess side — **dropped (2026-12-23): no rs7-chess export, no R2**
 - [x] B1. **(dropped 2026-12-23)** Once G1–G3 and G9 are agreed, hand over the export spec: an `/owner` export page in
       rs7-chess writing one file per player plus the list file.
@@ -309,7 +322,34 @@ Still open, each needing a decision from the user: S5, S22–S24 (charts), S25, 
   schema upgrade, import, repeat import, failed database, every filter, graph calculations, 30,000
   games. Not run on a tablet; no Android build made.
 
+### 2026-12-31: the new shared components (section U)
+### package-lock.json
+- #reinstall: rs7-shared-native 1.0.5 → 1.0.7.
+### src/components/filters/FilterSelect.tsx, FilterMultiCheckbox.tsx
+- Draw the shared MySelect / MySelectMulti in place of MyTab + MyPopup; `toFilterOptions` and
+  `FilterOption` removed (no longer used).
+### src/games.ts
+- Every termination chosen means no filter (`isSelectionFiltering`); before, games with a
+  termination not in the list were left out.
+### src/constants.ts, src/app/graph.tsx, src/components/charts/RatingChart.tsx
+- GRAPH_FILTER_WIDTH 130 and GRAPH_PLAYER_FILTER_WIDTH 150 (new: no constant covered them); games
+  table columns Color, Time and Result 96.
+### src/app/index.tsx, src/app/graph.tsx, src/app/players.tsx
+- `keyboardShouldPersistTaps='handled'`: buttons work on the first tap with the keyboard open.
+### Checks (section U)
+- `npx tsc --noEmit` passes; the logic test passes on 1.0.7, with new termination checks. The
+  look of the dropdowns is not checked: that needs the tablet.
+
 ## Testing
+- [ ] Games list: Player, Color, Time and Result open a list with a tick at the current choice;
+      choosing one, or tapping outside, closes it. The text in each box is not cut off.
+- [ ] Termination: the list stays open while choosing; the box shows "2 selected". After Refresh
+      the games match. With All ticked, every game shows.
+- [ ] Rating Graph: Player, Time, Records and Granularity are readable and not cut off; changing
+      each works as before.
+- [ ] With the keyboard open in a filter, one tap on Refresh applies it (Games and Rating Graph);
+      on Players, one tap on Download works.
+- [ ] Owner page: the log's filters start closed and open with a tap on Filters.
 - [ ] Open an analysed game: a green arrow shows the engine's best move on the board, on phone and
       tablet, and changes as you step through the moves.
 - [ ] Tablet: at a blunder or mistake the eval line ends with "Best: ..." and the better move.
