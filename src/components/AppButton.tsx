@@ -1,7 +1,7 @@
 //==============================================================================================
 //  1) DESCRIPTION
 //    AppButton — the app's button: rs7-shared-native's MyButton at this app's size, filled blue (SET_BUTTON_COLOR), white bold label, solid grey when disabled. Used by
-//    the Player, Games, Compare and Game review screens, so its look is set once.
+//    the Player, Games, Sync and Game review screens, so its look is set once.
 //
 //    Parameters:
 //      label    — the button text

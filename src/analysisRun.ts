@@ -7,10 +7,7 @@
 //    Exports:
 //      runGameAnalysis — Game review: from a first position on, kept as rs7-chess's
 //                        tgev_game_evals rows
-//      runAnalysis     — the engine compare: every position, kept per position
-//                        (compare/<gd_gdid>.json)
 //      runPositionAnalysis — Position Analysis: the position on the board, several lines
-//      START_FEN       — the standard start position, in gev_fen_after's 4-field form
 //
 //  2) NOTES
 //    Each search uses Hash ANALYSIS_HASH_MB and the Threads last chosen (ANALYSIS_THREADS until
@@ -43,6 +40,8 @@
 //    2026-12-31 — runGameAnalysis saves each row to the database, and gd_final_eval at the end;
 //                 a score held only in the game's rows also goes to the FEN store
 //                 (PLAN_games-analysis-app Z2)
+//    2027-01-01 — runAnalysis and START_FEN removed with the Compare screen
+//                 (PLAN_remove-compare-engine-test)
 //==============================================================================================
 
 import { Chess } from 'chess.js'
@@ -54,24 +53,16 @@ import { openNativeEngine } from '@/engineNative'
 import { truncateFen } from '@/fen'
 import { buildGameEvalRow, loadGameEvals, saveFinalEval, uciLineToSans, upsertGameEval_player } from '@/gameEvals'
 import { readAnalysisChoices } from '@/gameStore'
-import { readNativeResults, saveNativeResult } from '@/resultStore'
 import type {
   EngineLink,
   GamePly,
   InfiniteAnalysisUpdate,
   MultiPvResult,
   NativePositionResult,
-  NativeResults,
-  ResultFolder,
   SearchReadout,
   table_GameEvals
 } from '@/types'
 import { runSearch, runSearchLines } from '@/uciSearch'
-
-//
-//  The standard starting position, in the same 4-field form as gev_fen_after (no move counters)
-//
-export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -'
 
 //
 //  Stockfish's best move when the side to move has no legal move
@@ -484,39 +475,6 @@ async function analyseGameRows({
 }
 
 //----------------------------------------------------------------------------------
-//  runAnalysis — the engine compare's run: every position, kept per position
-//  Params:  folder       — where the game's results are kept ('compare')
-//           id           — the game (gd_gdid)
-//           positionFens — the positions, index 0 = the start position
-//           depth        — the depth to search each position to
-//           onResult     — called after each position with every result now held
-//           onStatus     — progress text ('Position 12 of 83', 'Starting native engine')
-//           shouldStop   — polled between positions; true ends the run after the current position
-//  Returns: 'done' when every position has a result at depth or deeper, 'stopped' when
-//           shouldStop ended it; rejects on an engine error (the results saved so far are kept)
-//----------------------------------------------------------------------------------
-export async function runAnalysis({
-  folder,
-  id,
-  positionFens,
-  depth,
-  onResult,
-  onStatus,
-  shouldStop
-}: {
-  folder: ResultFolder
-  id: number
-  positionFens: string[]
-  depth: number
-  onResult: (nativeResults: NativeResults) => void
-  onStatus: (text: string) => void
-  shouldStop: () => boolean
-}): Promise<'done' | 'stopped'> {
-  const ending = await oneRunAtATime(() => analysePositions({ folder, id, positionFens, depth, onResult, onStatus, shouldStop }))
-  return ending
-}
-
-//----------------------------------------------------------------------------------
 //  oneRunAtATime — runs an analysis once the previous one has ended (one engine on the phone)
 //  Params:  run — the analysis to run
 //  Returns: the run's own ending
@@ -536,46 +494,6 @@ async function oneRunAtATime<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-//----------------------------------------------------------------------------------
-//  analysePositions — the compare loop: search each position not already held deep enough,
-//  save it
-//  Params:  as runAnalysis
-//  Returns: 'done' or 'stopped'
-//----------------------------------------------------------------------------------
-async function analysePositions({
-  folder,
-  id,
-  positionFens,
-  depth,
-  onResult,
-  onStatus,
-  shouldStop
-}: {
-  folder: ResultFolder
-  id: number
-  positionFens: string[]
-  depth: number
-  onResult: (nativeResults: NativeResults) => void
-  onStatus: (text: string) => void
-  shouldStop: () => boolean
-}): Promise<'done' | 'stopped'> {
-  let nativeResults = await readNativeResults(folder, id)
-  const link = await openNativeEngine(onStatus)
-  const setupCommands = await analysisSetupCommands(1)
-
-  for (let positionIndex = 0; positionIndex < positionFens.length; positionIndex++) {
-    const held = nativeResults[String(positionIndex)]
-    if (held !== undefined && held.depth >= depth) continue
-    if (shouldStop()) return 'stopped'
-    onStatus(`Position ${positionIndex + 1} of ${positionFens.length}`)
-    const fen = positionFens[positionIndex]
-    const readout = await runSearch({ link, setupCommands, fen, depth, onUpdate: ignoreUpdate })
-    const result = nativeResult(fen, readout)
-    nativeResults = await saveNativeResult(folder, id, positionIndex, result)
-    onResult(nativeResults)
-  }
-  return 'done'
-}
 //----------------------------------------------------------------------------------
 //  ignoreUpdate — runSearch's progress callback (the screens show positions, not the live
 //  lines of one search); also the placeholder before a run's finish function is set

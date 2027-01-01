@@ -16,7 +16,7 @@
 //
 //  2) NOTES
 //    Wall time runs from sending 'go' to receiving 'bestmove'. The engine's own 'time' from its
-//    last info line is shown alongside it. A 'stop' (stopSearch) makes the engine answer
+//    last info line is shown alongside it. A 'stop' makes the engine answer
 //    'bestmove' at once, which ends the search normally.
 //    At the start of a search Stockfish reports each network it evaluates with ('info string
 //    NNUE evaluation using <file> ...'); those file names fill the readout's networkText.
@@ -27,6 +27,8 @@
 //    2026-12-26 — the readout keeps the main line (pv), for gev_best_line (PLAN_analysis-start-move)
 //    2026-12-26 — the UCI exchange moved into runSearchLines (exported, used by Position
 //                 Analysis); only multipv 1 lines fill the readout (PLAN_analysis-board C1)
+//    2027-01-01 — stopSearch removed with the Engine test screen
+//                 (PLAN_remove-compare-engine-test)
 //==============================================================================================
 
 import type { EngineLink, SearchReadout } from '@/types'
@@ -136,14 +138,6 @@ export async function runSearchLines({
   } finally {
     lines.close()
   }
-}
-
-//----------------------------------------------------------------------------------------------
-//  stopSearch — asks the engine to stop the current search (it then sends 'bestmove')
-//  Params:  link — the engine
-//----------------------------------------------------------------------------------------------
-export function stopSearch(link: EngineLink): void {
-  link.send('stop')
 }
 
 //----------------------------------------------------------------------------------------------

@@ -2,12 +2,6 @@
 //  1) DESCRIPTION
 //    The project's single constants file — every tunable value.
 //
-//    Engine test (PLAN_offline-chess-app section E):
-//    ENGINE_TEST_POSITIONS  — the two test positions, both from stricade vs 1guyk (gd_gdid 75729):
-//                             after move 5 (ply 10, E-R0b) and a middlegame after ply 30 (E-T4)
-//    ENGINE_TEST_DEPTH      — agreed search depth for the comparison (E-T4): 20
-//    ENGINE_DEFAULT_THREADS — the Threads value the screen starts with: 1, Stockfish's own default
-//
 //    TEST_BUILD — true when running locally from the PC (__DEV__) and in the test build (eas.json
 //                 `test` profile sets EXPO_PUBLIC_DISTRIBUTION='test')
 //
@@ -38,7 +32,6 @@
 //    SET_BOX_COLOR     — light blue: BlueBox (the active player) and the player in use on the
 //                        Player screen (text on it is black)
 //    SET_BUTTON_COLOR  — blue: BlueBox's and player rows' outline and buttons
-//    SCORE_COLOR_GOOD  — green: the matching rows on the Compare screen
 //
 //    chess.com (PLAN_chesscom-download):
 //    CHESSCOM_API_BASE_URL     — chess.com's public player API; a player's archive list is
@@ -49,7 +42,7 @@
 //    ANDROID_APK_URL           — fixed download of the newest live release — never change
 //    GITHUB_LATEST_RELEASE_URL — GitHub's address of the newest release, read by the update banner
 //
-//    Analysis (game review and engine compare; rs7-chess's own values so the runs match):
+//    Analysis (game review; rs7-chess's own values so the runs match):
 //    ANALYSIS_HASH_MB — Stockfish Hash for an analysis run: 128, rs7-chess's STOCKFISH_HASH
 //    ANALYSIS_THREADS — Stockfish Threads for an analysis run: 4 (was 1; faster, user
 //                       2026-12-26). The Threads until one is chosen (then remembered)
@@ -61,7 +54,7 @@
 //    STOCKFISH_REANALYZE_DEFAULT_DEPTH — the Game Analysis depth until one is chosen (then the
 //                             phone remembers it): 20, rs7-chess's name and value
 //    ANALYSIS_THREADS_CHOICES — the Threads buttons: 1 / 2 / 4 / 6 (default ANALYSIS_THREADS;
-//                             the choice is remembered and used by Game review and Compare)
+//                             the choice is remembered and used by Game review)
 //
 //    Position Analysis (the position on the board; rs7-chess's names and values):
 //    STOCKFISH_DEEP_ANALYSIS_DEPTH  — its Depth: 24 (always opens at this; not remembered)
@@ -125,6 +118,9 @@
 //    PLACEHOLDER_TEXT_FILTER — the hint in an empty text filter
 //    GLOBAL_FILTER_BORDER_COLOR — purple-400: the outline of a filter shared by every screen
 //                             (rs7-chess's GLOBAL_FILTER_BORDER_CLASS)
+//    GAME_LIST_HEADINGS — the games table's columns that can be hidden, in order, with their headings.
+//                             Never rename a key: the hidden ones are saved by it
+//    GAME_LIST_COLUMNS_KEY — the name the games table's hidden columns are saved under
 //    GAME_LIST_COLUMN_WIDTHS — the games table's column widths (dp)
 //    RESULT_COLORS / OPP_RATING_COLORS — green-600 / red-600 / gray-500 for the result; the
 //                             opponent's rating red-500 when a weaker player won, blue-500 when a
@@ -222,18 +218,15 @@
 //    2026-12-31 — DATABASE_NAME_ALTERNATE and WEB_GDID_MAX
 //                 (PLAN_games-analysis-app Z3, Z4)
 //    2027-01-01 — the SNAPSHOT_ values: Sync from R2 (PLAN_games-analysis-app Z9)
+//    2027-01-01 — the ENGINE_TEST_ values, ENGINE_DEFAULT_THREADS and SCORE_COLOR_GOOD removed
+//                 (PLAN_remove-compare-engine-test)
+//    2027-01-01 — GAME_LIST_ROWS_DEFAULT_Player 10, was 20; GAME_LIST_HEADINGS and
+//                 GAME_LIST_COLUMNS_KEY added
+//                 (PLAN_remove-compare-engine-test)
 //==============================================================================================
 
 import { MyBlueBox_buttonHeight } from 'rs7-shared-native/constants'
 import type { SchemaStep } from 'rs7-shared-native/structures'
-
-export const ENGINE_TEST_POSITIONS = [
-  { label: 'After move 5 (stricade v 1guyk)', fen: 'rnb1kb1r/pp2pppp/2p2n2/q7/8/2N3P1/PPPP1PBP/R1BQK1NR w KQkq - 2 6' },
-  { label: 'Middlegame (stricade v 1guyk)', fen: 'r1bq1rk1/1p1n1ppp/2p1pn2/8/N1P1N3/P2P2P1/1P3PBP/1R1Q1RK1 b - - 0 15' }
-] as const
-
-export const ENGINE_TEST_DEPTH = 20
-export const ENGINE_DEFAULT_THREADS = 1
 
 export const TEST_BUILD = __DEV__ || process.env.EXPO_PUBLIC_DISTRIBUTION === 'test'
 
@@ -352,8 +345,6 @@ export const APP_FONTS = {
 export const SET_BOX_COLOR = '#BFDBFE'
 export const SET_BUTTON_COLOR = '#1d4ed8'
 
-export const SCORE_COLOR_GOOD = '#15803d'
-
 export const CHESSCOM_API_BASE_URL = 'https://api.chess.com/pub/player/'
 
 export const CHESSCOM_FETCH_TIMEOUT_MS = 15000
@@ -458,10 +449,23 @@ export const OPTIONS_TERMINATION = [
   'Timeout',
   'Abandoned'
 ]
-export const GAME_LIST_ROWS_DEFAULT_Player = 20
+export const GAME_LIST_ROWS_DEFAULT_Player = 10
 export const GAME_LIST_ROWS_OPTIONS_Player = [10, 15, 20, 50] as const
 export const PLACEHOLDER_TEXT_FILTER = 'Filter...'
 export const GLOBAL_FILTER_BORDER_COLOR = '#c084fc'
+export const GAME_LIST_HEADINGS = {
+  date: 'Date',
+  color: 'Color',
+  timeClass: 'Time',
+  opponent: 'Opponent',
+  opponentRating: 'Opp. rating',
+  myRating: 'My rating',
+  result: 'Result',
+  termination: 'Termination',
+  opening: 'Opening',
+  eco: 'ECO'
+} as const
+export const GAME_LIST_COLUMNS_KEY = 'rs7_ch_game_list_columns'
 export const GAME_LIST_COLUMN_WIDTHS = {
   date: 112,
   color: 96,

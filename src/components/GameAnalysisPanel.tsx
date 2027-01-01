@@ -15,7 +15,7 @@
 //      hasResults     — whether any position is held (button "Re-analyse", else "Analyse game")
 //      isRunning      — a run is in progress (progress and Stop shown, button hidden)
 //      progress       — positions done at the chosen depth, and the total, for the bar
-//      statusText     — runAnalysis's progress text ('Position 12 of 83')
+//      statusText     — runGameAnalysis's progress text ('Position 12 of 83')
 //      resultMessage  — the last run's ending ('Analysed at depth 16'), or ''
 //      errorText      — the last run's error, or '' (the button becomes "Retry")
 //      onRun          — Analyse game / Re-analyse / Retry

@@ -1,10 +1,10 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    Shared types: the engine test, chess.com's data and the phone's own game records.
+//    Shared types: the engine, chess.com's data and the phone's own game records.
 //
 //    EngineLink    — a running engine: send a UCI command, and subscribe to its output lines
 //                    (subscribe returns the unsubscribe function)
-//    SearchReadout — what one search shows on screen: the network file(s) the engine reports
+//    SearchReadout — what one search gives: the network file(s) the engine reports
 //                    using, depth reached, score (from the side to move), best move, engine
 //                    speed, the engine's own time and the wall time from 'go' to 'bestmove',
 //                    the main line (pv, UCI moves) and a status text
@@ -28,23 +28,17 @@
 //                      exp_version (file format), exp_exported_at (ISO, UTC), exp_results_to (the
 //                      newest game's date, 'YYYY-MM-DD')
 //
-//    Engine compare (PLAN_engine-compare; rs7-chess's column names kept):
-//    table_GamesDecon — the compare game's tgd_gamesdecon row (src/data/compareGame.json)
+//    Games and their evaluations (rs7-chess's column names kept):
+//    table_GamesDecon — the main columns of a tgd_gamesdecon row
 //    table_GamesDeconRow — a tgd_gamesdecon row on the phone: rs7-chess's columns; gd_is_rated
 //                      and gd_positions_purged are 1 or 0 (SQLite)
 //    table_GameEvals  — one tgev_game_evals row, rs7-chess's columns (gev_cp from White's side;
-//                      gev_gevid / gev_gdid left out): the compare game's saved rows and, since
-//                      2026-12-31, the phone's own table (gev_best_line / gev_cp_change
-//                      are absent in the compare file)
-//    CompareGameFile  — the whole file: the game row and its eval rows, by gev_ply
+//                      gev_gevid / gev_gdid left out), from the phone's own table
 //    NativePositionResult — the phone's native Stockfish result for one position: its FEN, cp
 //                      from White's side (mate as ±(MATE_CP − n)), best move (UCI), depth
 //                      reached, nodes/s and search time
-//    NativeResults    — compare/<gd_gdid>.json: position index ('0' = start position, 'n' = after
-//                      gev_ply n − 1) → NativePositionResult
 //
 //    Game review (PLAN_game-review):
-//    ResultFolder       — where a game's results file lives: 'compare'
 //    GamePly            — one move of a game read from its PGN: gev_ply (0 = White's first move),
 //                         SAN, UCI from / to squares and the FEN after it
 //    MoveClassification — a move's badge from its cp loss, rs7-chess's four values
@@ -80,6 +74,8 @@
 //                 (PLAN_games-analysis-app Z)
 //    2026-12-31 — HeldPlayer.synced (PLAN_games-analysis-app Z4)
 //    2027-01-01 — table_Export (PLAN_games-analysis-app Z11)
+//    2027-01-01 — CompareGameFile, NativeResults and ResultFolder removed
+//                 (PLAN_remove-compare-engine-test)
 //==============================================================================================
 
 export type EngineLink = {
@@ -202,11 +198,6 @@ export type table_GameEvals = {
   gev_cp_change?: number | null
 }
 
-export type CompareGameFile = {
-  tgd_gamesdecon: table_GamesDecon
-  tgev_game_evals: table_GameEvals[]
-}
-
 export type NativePositionResult = {
   fen: string
   cp: number
@@ -215,10 +206,6 @@ export type NativePositionResult = {
   nps: number | null
   time_ms: number
 }
-
-export type NativeResults = Record<string, NativePositionResult>
-
-export type ResultFolder = 'compare'
 
 export type GamePly = {
   gev_ply: number

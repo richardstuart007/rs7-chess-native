@@ -1,7 +1,7 @@
 //==============================================================================================
 //  1) DESCRIPTION
-//    RootLayout — the app's navigator: a stack of the Games screen (index), the Player screen
-//    and the engine test, inside PlayerProvider (every screen shares the players held and the
+//    RootLayout — the app's navigator: a stack of the Games screen (index) and the other
+//    screens, inside PlayerProvider (every screen shares the players held and the
 //    active player) and GlobalFilterProvider (the filters every screen shares). Every screen has the same top bar: MyAppBar, the app name in white on lime
 //    green; in the test build "(test)" follows the name and the bar is dark red.
 //
@@ -39,6 +39,7 @@
 //    2026-12-31 — openings screen (PLAN_games-analysis-app W4)
 //    2026-12-31 — opens the database the last sync made (PLAN_games-analysis-app Z4)
 //    2027-01-01 — sync screen (PLAN_games-analysis-app Z13)
+//    2027-01-01 — engine-test and compare screens removed (PLAN_remove-compare-engine-test)
 //==============================================================================================
 
 import { SourceSans3_400Regular } from '@expo-google-fonts/source-sans-3/400Regular'
@@ -121,8 +122,6 @@ export default function RootLayout() {
           <Stack screenOptions={SCREEN_OPTIONS}>
             <Stack.Screen name='index' options={{ title: APP_NAME }} />
             <Stack.Screen name='players' options={{ title: 'Players' }} />
-            <Stack.Screen name='engine-test' options={{ title: 'Engine test' }} />
-            <Stack.Screen name='compare' options={{ title: 'Engine compare' }} />
             <Stack.Screen name='game' options={{ title: 'Game review' }} />
             <Stack.Screen name='graph' options={{ title: 'Rating Graph' }} />
             <Stack.Screen name='openings' options={{ title: 'Openings' }} />

@@ -4,7 +4,7 @@
 //    line with the date of the web's data or the months on the tablet, the Openings and Rating Graph
 //    buttons, the history button (only while older months are missing), Sync (the Sync screen) and
 //    Refresh; then GameList, every game that matches the filters.
-//    At the bottom the installed app version and links to the engine compare and the engine test.
+//    At the bottom the installed app version.
 //    An update banner is at the top when a newer live release exists.
 //
 //  2) NOTES
@@ -38,6 +38,8 @@
 //    2026-12-31 — "Preparing positions" line (PLAN_games-analysis-app X3)
 //    2026-12-31 — the time of the last sync (PLAN_games-analysis-app Z4)
 //    2027-01-01 — the Sync button (PLAN_games-analysis-app Z13)
+//    2027-01-01 — the Compare and Engine test links removed, with their screens
+//                 (PLAN_remove-compare-engine-test)
 //==============================================================================================
 
 import { router } from 'expo-router'
@@ -50,7 +52,7 @@ import MyUpdateBanner from 'rs7-shared-native/MyUpdateBanner'
 
 import AppButton from '@/components/AppButton'
 import GameList from '@/components/GameList'
-import { APP_FONTS, DEFAULT_DATE_FROM_Player, GITHUB_LATEST_RELEASE_URL, PREPARING_POSITIONS_TEXT, SET_BUTTON_COLOR, TEST_BUILD } from '@/constants'
+import { APP_FONTS, DEFAULT_DATE_FROM_Player, GITHUB_LATEST_RELEASE_URL, PREPARING_POSITIONS_TEXT, TEST_BUILD } from '@/constants'
 import { useGlobalFilter } from '@/globalFilterContext'
 import { missingMonths, usePlayers } from '@/playerContext'
 import { syncedText } from '@/syncedText'
@@ -190,20 +192,6 @@ export default function GamesScreen() {
     router.push('/update')
   }
 
-  //----------------------------------------------------------------------------------------------
-  //  openEngineTest — opens the engine test screen
-  //----------------------------------------------------------------------------------------------
-  function openEngineTest(): void {
-    router.push('/engine-test')
-  }
-
-  //----------------------------------------------------------------------------------------------
-  //  openCompare — opens the engine compare screen
-  //----------------------------------------------------------------------------------------------
-  function openCompare(): void {
-    router.push('/compare')
-  }
-
   const playerTitle = playerFilter || 'All'
   const heldCount = players.filter(player => shownUsernames.includes(player.username)).reduce((sum, player) => sum + player.months.length, 0)
   const statusText = syncedAt === null ? `${monthsText(heldCount)} downloaded` : syncedText(syncedAt)
@@ -241,14 +229,6 @@ export default function GamesScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.note}>{versionText}</Text>
-        <View style={styles.links}>
-          <Text style={styles.link} onPress={openCompare} accessibilityRole='link'>
-            Compare
-          </Text>
-          <Text style={styles.link} onPress={openEngineTest} accessibilityRole='link'>
-            Engine test
-          </Text>
-        </View>
       </View>
     </MyScreenScroll>
   )
@@ -279,7 +259,5 @@ const styles = StyleSheet.create({
   status: { flexGrow: 1, fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
   message: { fontFamily: APP_FONTS.bold, fontSize: 14, color: '#000000' },
   note: { fontFamily: APP_FONTS.regular, fontSize: 14, color: '#000000' },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  links: { flexDirection: 'row', gap: 16 },
-  link: { fontFamily: APP_FONTS.bold, fontSize: 14, color: SET_BUTTON_COLOR }
+  footer: { marginTop: 8 }
 })

@@ -14,6 +14,11 @@
 //    while From isn't a date. An opening tapped on the Openings screen is matched exactly, until
 //    the Opening filter is changed here.
 //
+//    The Columns button hides and shows columns, remembered on the tablet. A filter on a hidden column
+//    stays in play, and the button says so; a column whose filter is in use is marked pale blue. The
+//    Refresh / Analyze column is not in the list: it goes only when every other column is hidden, and
+//    then no table is drawn.
+//
 //    Differences from rs7-chess: no #, Player or Game # column (one player at a time); the page and
 //    the applied filters last until the app is closed;
 //    the table scrolls sideways when the screen is narrower than its columns.
@@ -22,11 +27,17 @@
 //    2026-12-30 — new, from rs7-chess (PLAN_games-analysis-app T5)
 //    2026-12-31 — the #, Player and Game # columns removed; Color is a global filter; an opening
 //                 from the Openings screen is matched exactly (PLAN_games-analysis-app V1, W4)
+//    2027-01-01 — the Columns button (the shared MyColumnPicker); headings from GAME_LIST_HEADINGS
+//                 (PLAN_remove-compare-engine-test step 12)
 //==============================================================================================
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import MyColumnPicker from 'rs7-shared-native/MyColumnPicker'
 import MyPaginationFooter from 'rs7-shared-native/MyPaginationFooter'
+import { MyColumnPicker_highlightDftColor } from 'rs7-shared-native/constants'
+import { isSelectionFiltering } from 'rs7-shared-native/isSelectionFiltering'
+import { useHiddenColumns } from 'rs7-shared-native/useHiddenColumns'
 
 import ColorSelect from '@/components/filters/ColorSelect'
 import FilterActionButton from '@/components/filters/FilterActionButton'
@@ -40,10 +51,13 @@ import {
   APP_FONTS,
   DEFAULT_DATE_FROM_Player,
   GAME_LIST_COLUMN_WIDTHS,
+  GAME_LIST_COLUMNS_KEY,
+  GAME_LIST_HEADINGS,
   GAME_LIST_ROWS_DEFAULT_Player,
   GAME_LIST_ROWS_OPTIONS_Player,
   GLOBAL_FILTER_BORDER_COLOR,
   OPP_RATING_COLORS,
+  OPTIONS_TERMINATION,
   PLACEHOLDER_TEXT_FILTER,
   RESULT_COLORS
 } from '@/constants'
@@ -52,6 +66,8 @@ import { useGlobalFilter, useGlobalFilters } from '@/globalFilterContext'
 import type { table_GamesDeconRow } from '@/types'
 
 type ColumnKey = keyof typeof GAME_LIST_COLUMN_WIDTHS
+
+type HideableKey = keyof typeof GAME_LIST_HEADINGS
 
 type ColumnView = {
   key: ColumnKey
@@ -80,6 +96,7 @@ export default function GameList(props: Props) {
   const [games, setGames] = useState<table_GamesDeconRow[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
+  const { hiddenKeys, setHiddenKeys, loaded } = useHiddenColumns(GAME_LIST_COLUMNS_KEY)
 
   const [playerFilter] = useGlobalFilter('player')
   const [timeClassFilter] = useGlobalFilter('timeClass')
@@ -179,6 +196,16 @@ export default function GameList(props: Props) {
     setCurrentPage(1)
   }
 
+  //----------------------------------------------------------------------------------------------
+  //  handleHiddenKeys — changes the columns hidden, and remembers them. A From date left half typed
+  //  goes back to the one in use when Date is hidden, as it would block Refresh unseen
+  //  Params:  newHiddenKeys — the columns to hide
+  //----------------------------------------------------------------------------------------------
+  function handleHiddenKeys(newHiddenKeys: string[]): void {
+    setHiddenKeys(newHiddenKeys)
+    if (newHiddenKeys.includes('date') && !isValidDate(draftDateFrom)) setDraftDateFrom(dateFromFilter)
+  }
+
   const filtersPending =
     filtersKey(draftFilters) !== filtersKey(filters) ||
     draftDateFrom !== dateFromFilter ||
@@ -193,22 +220,22 @@ export default function GameList(props: Props) {
   const draftResult = draftFilters.result ?? ''
   const draftTermination = draftFilters.termination ?? []
 
-  const columns: ColumnView[] = [
+  const allColumns: ColumnView[] = [
     {
       key: 'date',
-      heading: 'Date',
+      heading: GAME_LIST_HEADINGS.date,
       filter: <FilterDateInput value={draftDateFrom} onChange={setDraftDateFrom} borderColor={GLOBAL_FILTER_BORDER_COLOR} />
     },
-    { key: 'color', heading: 'Color', filter: <ColorSelect value={draftColor} onChange={setDraftColor} label='' /> },
-    { key: 'timeClass', heading: 'Time', filter: <FilterTimeClassSelect label='' /> },
+    { key: 'color', heading: GAME_LIST_HEADINGS.color, filter: <ColorSelect value={draftColor} onChange={setDraftColor} label='' /> },
+    { key: 'timeClass', heading: GAME_LIST_HEADINGS.timeClass, filter: <FilterTimeClassSelect label='' /> },
     {
       key: 'opponent',
-      heading: 'Opponent',
+      heading: GAME_LIST_HEADINGS.opponent,
       filter: <FilterTextInput value={draftOpponent} onChange={text => updateFilter('opponent', text)} placeholder={PLACEHOLDER_TEXT_FILTER} />
     },
     {
       key: 'opponentRating',
-      heading: 'Opp. rating',
+      heading: GAME_LIST_HEADINGS.opponentRating,
       filter: (
         <FilterNumberRange
           min={draftRatingMin}
@@ -218,16 +245,16 @@ export default function GameList(props: Props) {
         />
       )
     },
-    { key: 'myRating', heading: 'My rating', filter: null },
-    { key: 'result', heading: 'Result', filter: <ResultSelect value={draftResult} onChange={value => updateFilter('result', value)} label='' /> },
+    { key: 'myRating', heading: GAME_LIST_HEADINGS.myRating, filter: null },
+    { key: 'result', heading: GAME_LIST_HEADINGS.result, filter: <ResultSelect value={draftResult} onChange={value => updateFilter('result', value)} label='' /> },
     {
       key: 'termination',
-      heading: 'Termination',
+      heading: GAME_LIST_HEADINGS.termination,
       filter: <TerminationMultiSelect selected={draftTermination} onChange={values => updateFilter('termination', values)} label='' />
     },
     {
       key: 'opening',
-      heading: 'Opening',
+      heading: GAME_LIST_HEADINGS.opening,
       filter: (
         <FilterTextInput
           value={draftOpening}
@@ -239,7 +266,7 @@ export default function GameList(props: Props) {
     },
     {
       key: 'eco',
-      heading: 'ECO',
+      heading: GAME_LIST_HEADINGS.eco,
       filter: <FilterTextInput value={draftEco} onChange={text => setDraftEco(text.toUpperCase())} borderColor={GLOBAL_FILTER_BORDER_COLOR} />
     },
     {
@@ -252,48 +279,62 @@ export default function GameList(props: Props) {
       )
     }
   ]
-  const gameRows = games.map(row => ({ row, cells: gameCells(row) }))
+  const filteringKeys: string[] = filteredColumns(effectiveFilters)
+  const pickerColumns = Object.entries(GAME_LIST_HEADINGS).map(([key, label]) => ({ key, label, isFiltering: filteringKeys.includes(key) }))
+  const columns = allColumns
+    .filter(column => !hiddenKeys.includes(column.key))
+    .map(column => ({
+      ...column,
+      filterStyle: [cellStyles[column.key], filteringKeys.includes(column.key) && styles.filtering]
+    }))
+  const gameRows = games.map(row => ({ row, cells: gameCells(row).filter(cell => !hiddenKeys.includes(cell.key)) }))
+  const showTable = loaded && pickerColumns.some(column => !hiddenKeys.includes(column.key))
   const totalPages = Math.max(1, Math.ceil(totalCount / rowsPerPage))
   const showLoading = loading && games.length === 0
   const showNoGames = !loading && games.length === 0
-  const showPagination = totalCount > 0
+  const showPagination = showTable && totalCount > 0
 
   return (
     <View style={styles.block}>
-      <ScrollView horizontal keyboardShouldPersistTaps='handled' contentContainerStyle={styles.table}>
-        <View>
-          <View style={styles.row}>
-            {columns.map(column => (
-              <View key={column.key} style={cellStyles[column.key]}>
-                <Text style={styles.heading}>{column.heading}</Text>
-              </View>
-            ))}
-          </View>
-          <View style={styles.filterRow}>
-            {columns.map(column => (
-              <View key={column.key} style={cellStyles[column.key]}>
-                {column.filter}
-              </View>
-            ))}
-          </View>
-          {showLoading && <Text style={styles.note}>Loading...</Text>}
-          {showNoGames && <Text style={styles.note}>No games found. Try adjusting your filters or download older months.</Text>}
-          {gameRows.map(({ row, cells }) => (
-            <Pressable key={row.gd_gdid} onPress={() => onSelectGame(row)} accessibilityRole='button' style={styles.gameRow}>
-              {cells.map(cell => (
-                <View key={cell.key} style={cellStyles[cell.key]}>
-                  <Text style={[styles.text, { color: cell.color }]} numberOfLines={1}>
-                    {cell.text}
-                  </Text>
+      <View style={styles.columnsRow}>
+        <MyColumnPicker columns={pickerColumns} hiddenKeys={hiddenKeys} onChange={handleHiddenKeys} />
+      </View>
+      {showTable && (
+        <ScrollView horizontal keyboardShouldPersistTaps='handled' contentContainerStyle={styles.table}>
+          <View>
+            <View style={styles.row}>
+              {columns.map(column => (
+                <View key={column.key} style={cellStyles[column.key]}>
+                  <Text style={styles.heading}>{column.heading}</Text>
                 </View>
               ))}
-              <View style={cellStyles.action}>
-                <FilterActionButton onPress={() => onSelectGame(row)}>Analyze</FilterActionButton>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
+            </View>
+            <View style={styles.filterRow}>
+              {columns.map(column => (
+                <View key={column.key} style={column.filterStyle}>
+                  {column.filter}
+                </View>
+              ))}
+            </View>
+            {showLoading && <Text style={styles.note}>Loading...</Text>}
+            {showNoGames && <Text style={styles.note}>No games found. Try adjusting your filters or download older months.</Text>}
+            {gameRows.map(({ row, cells }) => (
+              <Pressable key={row.gd_gdid} onPress={() => onSelectGame(row)} accessibilityRole='button' style={styles.gameRow}>
+                {cells.map(cell => (
+                  <View key={cell.key} style={cellStyles[cell.key]}>
+                    <Text style={[styles.text, { color: cell.color }]} numberOfLines={1}>
+                      {cell.text}
+                    </Text>
+                  </View>
+                ))}
+                <View style={cellStyles.action}>
+                  <FilterActionButton onPress={() => onSelectGame(row)}>Analyze</FilterActionButton>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      )}
       {showPagination && (
         <MyPaginationFooter
           totalPages={totalPages}
@@ -317,6 +358,36 @@ export default function GameList(props: Props) {
 function filtersKey(filters: GameFilters): string {
   const key = JSON.stringify(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b)))
   return key
+}
+
+//----------------------------------------------------------------------------------
+//  filteredColumns — the columns whose filter is in use; From counts once it is not the date the
+//  app starts with
+//  Params:  filters — the filters applied
+//  Returns: the columns, in table order
+//----------------------------------------------------------------------------------
+function filteredColumns(filters: GameFilters): HideableKey[] {
+  const { opponentRatingMin = 0, opponentRatingMax = 0 } = filters
+  //
+  //  games.ts ignores a rating range whose minimum is above its maximum
+  //
+  const isRatingOverlap = opponentRatingMax > 0 && opponentRatingMin > opponentRatingMax
+  const isRatingFiltered = !isRatingOverlap && (opponentRatingMin > 0 || opponentRatingMax > 0)
+  const isFiltered: Record<HideableKey, boolean> = {
+    date: filters.dateFrom !== DEFAULT_DATE_FROM_Player,
+    color: Boolean(filters.color),
+    timeClass: Boolean(filters.timeClass),
+    opponent: Boolean(filters.opponent),
+    opponentRating: isRatingFiltered,
+    myRating: false,
+    result: Boolean(filters.result),
+    termination: isSelectionFiltering(filters.termination ?? [], OPTIONS_TERMINATION.length),
+    opening: Boolean(filters.opening) || Boolean(filters.openingNameExact),
+    eco: Boolean(filters.eco)
+  }
+  const allKeys = Object.keys(GAME_LIST_HEADINGS) as HideableKey[]
+  const keys = allKeys.filter(key => isFiltered[key])
+  return keys
 }
 
 //----------------------------------------------------------------------------------
@@ -387,6 +458,8 @@ const cellStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   block: { gap: 8 },
+  columnsRow: { flexDirection: 'row' },
+  filtering: { backgroundColor: MyColumnPicker_highlightDftColor, borderRadius: 6, paddingVertical: 4, paddingLeft: 4, paddingRight: 4 },
   table: { backgroundColor: '#ffffff', borderRadius: 8, padding: 8 },
   row: { flexDirection: 'row' },
   filterRow: { flexDirection: 'row', paddingVertical: 4 },

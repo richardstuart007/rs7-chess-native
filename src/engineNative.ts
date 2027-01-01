@@ -19,7 +19,7 @@
 //    A missing native part shows here as an error instead.
 //
 //    Networks: none are downloaded or set. The engine library is ~113 MB, which means Stockfish's
-//    two NNUE networks are built into it; the search readout shows the network the engine reports
+//    two NNUE networks are built into it; the search readout holds the network the engine reports
 //    using (PLAN_engine-test-build-2 item 4).
 //
 //  3) CHANGE HISTORY
